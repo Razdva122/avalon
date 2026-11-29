@@ -202,7 +202,8 @@ describe('unusual nicknames across memory, decision and public contexts', () => 
     readAllChat: true,
     humanPlayerIDs: ['human-a', 'human-b', 'human-c'],
     choices: ['approve', 'reject'],
-    playerNames,
+    // A copy, so a pipeline that mutates the request cannot also change the expected mapping.
+    playerNames: structuredClone(playerNames),
     state: {
       stage: 'votingForTeam',
       mission: 0,
@@ -245,5 +246,27 @@ describe('unusual nicknames across memory, decision and public contexts', () => 
       { by: '3', text: 'А я «2»' },
       { by: '4', text: 'Строка\n"с кавычками" 🐉' },
     ]);
+  });
+
+  test('public discussion passes the nickname mapping to the generator', async () => {
+    const contexts: { phase: string; context: unknown }[] = [];
+    const decide = decisionPipeline(async (_r, options) => {
+      contexts.push({ phase: options.phase!, context: options.context });
+      return { choice: 0, speech: '', publicReason: 'Беру «2» и «3»', evidence: [] };
+    });
+    await decide({
+      ...request,
+      task: 'Discuss the team',
+      speak: true,
+      publicDiscussion: true,
+      choices: ['1,2', '2,3'],
+      playerNames: structuredClone(playerNames),
+      state: { ...request.state, stage: 'selectTeam' },
+    } as BotRequest);
+
+    const decision = contexts.find((c) => c.phase === 'decision');
+    expect(decision).toBeDefined();
+    expect(decision!.context).toHaveProperty('playerNames', playerNames);
+    for (const id of ['human-a', 'human-b', 'human-c']) expect(JSON.stringify(decision!.context)).not.toContain(id);
   });
 });
