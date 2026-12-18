@@ -74,6 +74,9 @@ const acknowledgements: Record<string, number> = {
   setAiBotQuotaThresholds: 1,
   createRoom: 0,
   joinRoom: 1,
+  getSpectatorAccess: 1,
+  requestSpectatorAccess: 1,
+  decideSpectatorAccess: 3,
   joinAiRoom: 1,
   finishAiDiscussion: 1,
   getOnlineCounter: 1,
@@ -146,6 +149,8 @@ export function validPacket(event: string, args: unknown[]): boolean {
   if (event === 'setAiBotQuotaThresholds') return validBotQuotaThresholds(values[0]);
   if (event === 'consumeAiBotReset') return validBotResetRequest(values[0]);
   if (!nonIDs.has(event) && values.length && !validID(values[0])) return false;
+  if (event === 'decideSpectatorAccess')
+    return validID(values[1]) && (values[2] === 'allow' || values[2] === 'decline' || values[2] === 'block');
   if (event === 'getPlayerGameSummariesPage')
     return (
       values.length === 2 &&

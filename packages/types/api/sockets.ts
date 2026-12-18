@@ -24,7 +24,7 @@ import type {
 } from './errors';
 import type { TAssassinateType } from '../game/addons';
 
-import type { TRoomsList, TMessage, ChatSendResult } from '../room';
+import type { TRoomsList, TMessage, ChatSendResult, SpectatorAccess, SpectatorDecision } from '../room';
 import { TTotalWinrateStats, RoleRating, Achievement, UserAchievement, AchievementStats } from '../stats';
 import { UserForUI, UserProfile, IAvatarInfo, PublicUserProfile, UserWithToken } from '../user';
 
@@ -55,6 +55,8 @@ export interface ServerToClientEvents {
   roomsListUpdated: (list: TRoomsList) => void;
   onlineCounterUpdated: (counter: number) => void;
   roomOnlineUpdated: (counter: number) => void;
+  spectatorAccessChanged: (roomID: string) => void;
+  roleSpectatorsUpdated: (roomID: string, userIDs: string[]) => void;
   roomUpdated: (state: TRoomState, chatOnly?: boolean) => void;
   gameUpdated: (state: VisualGameState) => void;
   newMessage: (message: TMessage) => void;
@@ -229,6 +231,14 @@ export interface ClientToServerEvents extends ClientToServerUserEvents, TrueSkil
   createRoom: (callback: (result: string | ISocketError) => void) => void;
   updateOptions: (uuid: string, options: GameOptions) => void;
   joinRoom: (uuid: string, callback: (state: TRoomState | IRoomUnavailableError) => void) => void;
+  getSpectatorAccess: (roomID: string, callback: (result: SpectatorAccess | ISocketError) => void) => void;
+  requestSpectatorAccess: (roomID: string, callback: (result: true | ISocketError) => void) => void;
+  decideSpectatorAccess: (
+    roomID: string,
+    requestID: string,
+    decision: SpectatorDecision,
+    callback: (result: true | ISocketError) => void,
+  ) => void;
   sendMessage: (uuid: string, message: string, requestID: string, callback: (result: ChatSendResult) => void) => void;
   lockRoom: (uuid: string) => void;
   kickPlayer: (uuid: string, userID: string) => void;

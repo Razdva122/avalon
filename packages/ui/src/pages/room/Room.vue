@@ -1,6 +1,12 @@
 <template>
   <div class="room d-flex align-center justify-space-around">
-    <span class="online">{{ $t('mainPage.online', { count: online }) }}</span>
+    <span class="online" :title="$t('mainPage.online', { count: online })">
+      <span class="online-label">{{ $t('mainPage.online', { count: online }) }}</span>
+      <span class="online-compact" aria-hidden="true">
+        <span class="material-icons group" aria-hidden="true"></span>
+        {{ online }}
+      </span>
+    </span>
     <template v-if="errorMessage">
       <h1 class="mb-4">{{ $t('room.' + errorMessage.error) }}</h1>
       <LocaleLink :to="{ name: 'lobby' }"
@@ -46,16 +52,30 @@
         :canReveal="canRevealRoles"
         :canJoin="canJoinAi"
         :rolesShown="rolesShown"
-        @roles="spectatorRoles = $event"
+        @roles="aiRoles = $event"
         @decisions="spectatorDecisions = $event"
       />
       <Board
         :key="uuid"
+        :style="{ '--viewport-width': width, '--viewport-height': height }"
         :room-state="roomState"
         :spectator-roles="rolesShown ? spectatorRoles : {}"
         :spectator-decisions="rolesShown ? spectatorDecisions : []"
         @assassination-active="assassinationActive = $event"
       >
+        <template #spectators>
+          <SpectatorPanel
+            v-if="spectator.active"
+            :ids="roomState.roleSpectatorIDs || []"
+            :started="roomState.stage === 'started'"
+            :access="spectator.access"
+            :busy="spectator.busy"
+            :failed="spectator.failed"
+            @retry="spectator.refresh"
+            @request="spectator.submit()"
+            @decide="spectator.submit"
+          />
+        </template>
         <template v-if="roomState.vote" v-slot:content>
           <RoomVote v-if="roomState.vote" :roomUuid="roomState.roomID" :vote="roomState.vote" />
         </template>
@@ -146,13 +166,15 @@ import { defineComponent, ref, computed, watch, provide, shallowRef, onUnmounted
 import { createRoomSession } from '@/helpers/room-session';
 import { trackRoomAcquisition } from '@/helpers/acquisition';
 import Board from '@/components/view/board/Board.vue';
-import type { TVisibleRole, AiSpectatorDecision, TRoles, ISocketError } from '@avalon/types';
+import type { TVisibleRole, AiSpectatorDecision, TRoles, ISocketError, VisualGameState } from '@avalon/types';
 import { socket } from '@/api/socket';
 import { useStore } from '@/store';
 import { GameStateManager } from '@/helpers/game-state-manager';
 import RolesInfo from '@/components/view/information/RolesInfo.vue';
 import CardsInfo from '@/components/view/information/CardsInfo.vue';
 import AiRoomPanel from '@/components/view/panels/AiRoomPanel.vue';
+import SpectatorPanel from '@/components/view/panels/SpectatorPanel.vue';
+import { useSpectatorAccess } from '@/helpers/composables/useSpectatorAccess';
 import HostPanel from '@/components/view/panels/HostPanel.vue';
 import RoomVote from '@/components/view/panels/RoomVote.vue';
 import StickerPicker from '@/components/stickers/StickerPicker.vue';
@@ -181,6 +203,7 @@ export default defineComponent({
     BotRematchButton,
     Board,
     AiRoomPanel,
+    SpectatorPanel,
     RolesInfo,
     CardsInfo,
     HostPanel,
@@ -201,7 +224,7 @@ export default defineComponent({
     const voiceContext = shallowRef<ReturnType<typeof createRoomVoice>>();
     provide(roomVoiceKey, voiceContext);
     const stateManager = new GameStateManager();
-    const { width } = useWindowSize();
+    const { width, height } = useWindowSize();
     const compactViewport = computed(() => width.value < 960);
     const reviewBesideChat = computed(() => width.value >= 1280);
     const alert = ref<boolean>(true);
@@ -251,7 +274,8 @@ export default defineComponent({
     const game = stateManager.game;
     const assassinationActive = ref(false);
     const spectatorDecisions = ref<AiSpectatorDecision[]>([]);
-    const spectatorRoles = ref<Record<string, TRoles>>({});
+    const spectator = useSpectatorAccess(() => props.uuid, roomState, userID, stateManager.snapshotRevision);
+    const aiRoles = ref<Record<string, TRoles>>({});
     const canJoinAi = computed(() =>
       Boolean(
         roomState.value?.leaderID === userID.value &&
@@ -268,9 +292,15 @@ export default defineComponent({
         !game.value.players.some((p) => p.id === userID.value),
       ),
     );
-    const rolesShown = computed(() => canRevealRoles.value && Object.keys(spectatorRoles.value).length > 0);
+    const spectatorRoles = computed<Record<string, TRoles>>(() => {
+      if (canRevealRoles.value) return aiRoles.value;
+      if (store.state.hideSpoilers || stateManager.viewMode.value !== 'live') return {};
+      return spectator.roles ?? {};
+    });
+    const rolesShown = computed(() => Object.keys(spectatorRoles.value).length > 0);
     watch([() => props.uuid, userID], () => {
-      spectatorRoles.value = {};
+      aiRoles.value = {};
+      spectatorDecisions.value = [];
     });
 
     const session = createRoomSession(
@@ -298,29 +328,25 @@ export default defineComponent({
     const initState = session.load;
     onUnmounted(session.dispose);
 
-    await initState(props.uuid);
-
-    socket
-      .timeout(10000)
-      .emitWithAck('getOnlineCounter', props.uuid)
-      .then((counter) => {
-        if (typeof counter === 'number') online.value = counter;
-      })
-      .catch(() => {});
-
-    socket.on('gameUpdated', (game) => {
+    const gameUpdated = (game: VisualGameState) => {
       if (!session.isLoading() && game.uuid === props.uuid && roomState.value?.stage === 'started') {
         trackRoomAcquisition({ ...roomState.value, game }, userID.value, true);
         stateManager.mutateRoomState({ newGameState: game, userID: userID.value });
       }
-    });
-
-    socket.on('restartGame', (uuid) => {
+    };
+    const restarted = (uuid: string) => {
       router.push({ name: 'room', params: { uuid } });
-    });
-
-    socket.on('roomOnlineUpdated', (counter) => {
+    };
+    const onlineUpdated = (counter: number) => {
       online.value = counter;
+    };
+    socket.on('gameUpdated', gameUpdated);
+    socket.on('restartGame', restarted);
+    socket.on('roomOnlineUpdated', onlineUpdated);
+    onUnmounted(() => {
+      socket.off('gameUpdated', gameUpdated);
+      socket.off('restartGame', restarted);
+      socket.off('roomOnlineUpdated', onlineUpdated);
     });
 
     watch(
@@ -412,13 +438,27 @@ export default defineComponent({
         ? Object.fromEntries(roomState.value.game.players.map((player) => [player.id, player.index]))
         : undefined,
     );
+
+    await initState(props.uuid);
+    socket
+      .timeout(10000)
+      .emitWithAck('getOnlineCounter', props.uuid)
+      .then((counter) => {
+        if (typeof counter === 'number') online.value = counter;
+      })
+      .catch(() => {});
+
     return {
       stateManager,
+      width,
+      height,
       playgroundTurnActive,
       tipsSession,
       compactViewport,
       reviewBesideChat,
       chatSeats,
+      spectator,
+      aiRoles,
       spectatorRoles,
       spectatorDecisions,
       canRevealRoles,
@@ -473,6 +513,45 @@ export default defineComponent({
   position: fixed;
   top: 60px;
   right: 10px;
+}
+
+.online-compact {
+  display: none;
+}
+.room:has(.spectator-tools) > .online {
+  top: 72px;
+  right: max(12px, env(safe-area-inset-right));
+  color: rgb(var(--v-theme-text-primary));
+  opacity: 0.75;
+  font-size: 14px;
+  line-height: 20px;
+}
+@media (max-width: 1300px) {
+  .room:has(.spectator-tools):has(.timer-controls-only) > .online {
+    top: auto;
+    bottom: calc(78px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 720px), (max-height: 580px) {
+  .room:has(.spectator-tools) {
+    .online-label {
+      position: absolute;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .online-compact {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      .material-icons {
+        font-size: 18px;
+      }
+    }
+    &:has(.game-timer) > .online {
+      top: auto;
+      bottom: calc(72px + env(safe-area-inset-bottom));
+    }
+  }
 }
 
 .game-stage {

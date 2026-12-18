@@ -4,6 +4,7 @@
     <div class="wrapper">
       <div
         ref="boardRef"
+        :style="{ '--toolbar-height': toolbarHeight }"
         class="board-container"
         :class="[
           'view-mode-' + stateManager.viewMode.value,
@@ -94,7 +95,7 @@
                 ? spectatorDecisions.find((d) => d.playerID === player.id)
                 : undefined
             "
-            :spectator-role="roomState.ai && !playerInGame ? spectatorRoles[player.id] : undefined"
+            :spectator-role="!playerInGame ? spectatorRoles[player.id] : undefined"
             :display-kick="canKickPlayer(player.id)"
             :display-index="roomState.stage === 'started' ? gameState.features.displayIndex : false"
             :visible-history="visibleHistory"
@@ -110,7 +111,7 @@
           v-if="roleDeal && boardRef"
           :key="roleDeal.uuid"
           :board="boardRef"
-          :player-id="roleDeal.playerID"
+          :playerID="roleDeal.playerID"
           :role="roleDeal.role"
           :player-ids="roomState.players.map((player) => player.id)"
           :deck-roles="[...gameState.settings.roles.good, ...gameState.settings.roles.evil]"
@@ -119,7 +120,8 @@
       </div>
     </div>
 
-    <div class="room-toolbar">
+    <div ref="toolbar" class="room-toolbar">
+      <slot name="spectators"></slot>
       <div
         v-if="gameTimer && (gameTimer.active || gameTimer.isCustom) && stateManager.viewMode.value === 'live'"
         class="game-timer"
@@ -148,6 +150,7 @@
 <script lang="ts">
 import { defineComponent, computed, inject, watch, ref, PropType, toRefs, nextTick, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
+import { useElementSize } from '@vueuse/core';
 import { useI18n } from 'vue-i18n';
 import Player from '@/components/view/board/modules/Player.vue';
 import Timer from '@/components/feedback/Timer.vue';
@@ -222,6 +225,8 @@ export default defineComponent({
     const visibleHistoryIndex = ref(-1);
     const timerDuration = ref(0);
     const boardRef = ref<HTMLElement>();
+    const toolbar = ref<HTMLElement>();
+    const { height: toolbarHeight } = useElementSize(toolbar);
     const missionEffectRef = ref<HTMLElement>();
     const missionAnimationActive = ref(false);
     const pendingMission = ref<number>();
@@ -802,6 +807,8 @@ export default defineComponent({
 
     return {
       boardRef,
+      toolbar,
+      toolbarHeight,
       roleDeal,
       roleDealFinished,
       finishRoleDeal,
@@ -1081,6 +1088,88 @@ export default defineComponent({
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+// The seats reach 375px to either side of the centre. Leave 40px for
+// the Roles tab and 8px at the right edge, shifting only as far as needed.
+.room:has(.room-side-tools .roles) .board-and-timer:has(.spectator-tools) {
+  width: 100%;
+  .board-container {
+    --width-fit: calc((var(--viewport-width) - 48) / 750);
+    --offset-x: max(0px, 40px + 375px * var(--table-scale) - 50vw);
+  }
+}
+// Reserve the actual toolbar height, including the second row on phones.
+// The leader's crown reaches 420px above centre, the bottom name tag 390px below.
+.board-and-timer:has(.game-timer) .board-container {
+  --clearance: calc(68 + var(--toolbar-height));
+  --center: calc((var(--viewport-height) + 50) / 2);
+  --height-fit: calc((var(--viewport-height) - var(--clearance) - 18) / 810);
+  --offset-y: calc(max(0, var(--clearance) + 420 * var(--table-scale) - var(--center)) * 1px);
+}
+.board-and-timer .board-container {
+  --table-scale: max(0.2, min(var(--board-scale), var(--width-fit, 1), var(--height-fit, 1)));
+  transform: scale(var(--table-scale));
+  translate: var(--offset-x, 0) var(--offset-y, 0);
+}
+.room-toolbar:has(.spectator-tools) {
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  transform: none;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
+  justify-items: start;
+  gap: 8px;
+  pointer-events: none;
+  .spectator-tools,
+  .game-timer > * {
+    pointer-events: auto;
+  }
+  .game-timer {
+    flex-wrap: nowrap;
+  }
+
+  @media (max-width: 720px), (max-height: 580px) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    .game-timer-container {
+      padding-inline: 6px;
+    }
+  }
+  @media (max-width: 720px) and (min-height: 581px), (max-width: 480px) {
+    .game-timer {
+      display: contents;
+    }
+    .timer-controls-only {
+      grid-column: 1 / -1;
+      justify-self: center;
+      width: min(100%, 460px);
+    }
+  }
+  @media (min-width: 481px) and (max-height: 580px) {
+    .timer-controls-only {
+      width: auto;
+      padding: 0;
+      .timer-quick-row {
+        display: flex;
+      }
+      .timer-player,
+      .timer-next-short {
+        display: none;
+      }
+      .timer-next {
+        width: 44px;
+      }
+    }
+  }
+  @media (max-width: 374px) {
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    .timer-reading > .material-icons {
+      display: none;
+    }
+  }
+  @media (min-width: 481px) and (max-height: 360px) {
+    left: max(44px, env(safe-area-inset-left));
+  }
 }
 .timer-controls-only {
   padding: 8px;

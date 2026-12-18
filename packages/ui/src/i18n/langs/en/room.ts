@@ -3,6 +3,26 @@
  * This file contains translations for room and main page
  */
 export default {
+  spectators: {
+    request: 'See all roles',
+    explain: 'If the host approves your request, you’ll see every role and everyone at the table will see your name.',
+    send: 'Send request',
+    incoming: 'Spectator request',
+    question: 'Allow access to all roles?',
+    public: 'Everyone at the table will see this spectator’s name.',
+    allow: 'Allow',
+    decline: 'Decline',
+    block: 'Block requests for this game',
+    requests: 'Spectator requests',
+    pending: 'Awaiting host',
+    declined: 'Request declined',
+    again: 'Try again in {time}',
+    blocked: 'Requests blocked for this game',
+    viewer: 'Spectator | Spectators',
+    before: 'will see all roles',
+    live: 'sees all roles | see all roles',
+    retry: 'Refresh access',
+  },
   room: {
     errorNotFound: 'This is wrong uuid',
     backToLobby: 'Back to lobby',

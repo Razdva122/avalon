@@ -150,7 +150,7 @@ test('another player cannot kick the guest from a bot room', () => {
 
 function fixture(auth = false) {
   const connections: ((socket: unknown) => void)[] = [];
-  const broadcasts: { channel: string; event: string; value: unknown }[] = [];
+  const broadcasts: { channel: string; event: string; value: unknown; detail?: unknown }[] = [];
   const io = {
     use() {},
     except() {
@@ -161,8 +161,8 @@ function fixture(auth = false) {
     },
     to(channel: string) {
       return {
-        emit(event: string, value: unknown) {
-          broadcasts.push({ channel, event, value });
+        emit(event: string, value: unknown, detail?: unknown) {
+          broadcasts.push({ channel, event, value, detail });
         },
       };
     },
@@ -173,25 +173,28 @@ function fixture(auth = false) {
     getUserCompletedAchievements: async () => [],
   };
   const manager = new Manager(io as unknown as Server, db as unknown as DBManager);
-  const handlers: Record<string, (...args: unknown[]) => unknown> = {};
-  const socket = {
-    id: 'socket',
-    data: auth ? { authUser: { id: 'alice' } } : {},
-    rooms: new Set<string>(['socket']),
-    on(event: string, fn: (...args: unknown[]) => unknown) {
-      handlers[event] = fn;
-      return socket;
-    },
-    emit() {},
-    join(id: string) {
-      socket.rooms.add(id);
-    },
-    leave(id: string) {
-      socket.rooms.delete(id);
-    },
+  const connect = (userID?: string) => {
+    const handlers: Record<string, (...args: unknown[]) => unknown> = {};
+    const socket = {
+      id: 'socket',
+      data: userID ? { authUser: { id: userID } } : {},
+      rooms: new Set<string>(['socket']),
+      on(event: string, fn: (...args: unknown[]) => unknown) {
+        handlers[event] = fn;
+        return socket;
+      },
+      emit() {},
+      join(id: string) {
+        socket.rooms.add(id);
+      },
+      leave(id: string) {
+        socket.rooms.delete(id);
+      },
+    };
+    connections[connections.length - 1](socket as unknown as ServerSocket);
+    return { handlers, socket };
   };
-  connections[connections.length - 1](socket as unknown as ServerSocket);
-  return { manager, handlers, socket, broadcasts };
+  return { manager, connect, ...connect(auth ? 'alice' : undefined), broadcasts };
 }
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => {
@@ -577,4 +580,178 @@ test('adopting a lobby as an AI room clears its ordinary expiry timer without de
   } finally {
     jest.useRealTimers();
   }
+});
+
+describe('spectator access in human games', () => {
+  async function table() {
+    const { manager, connect, broadcasts } = fixture();
+    manager.createRoom('table', 'alice', ['alice', 'bob', 'carol', 'dave', 'eve']);
+    const room = manager.rooms.table;
+    const enter = async (id: string, roomID = 'table') => {
+      const { handlers } = connect(id);
+      await handlers.joinRoom(roomID, () => {});
+      const call = (event: string, ...args: string[]) => {
+        const reply = jest.fn();
+        handlers[event](roomID, ...args, reply);
+        expect(reply).toHaveBeenCalledTimes(1);
+        return reply.mock.calls[0][0];
+      };
+      return {
+        handlers,
+        access: () => call('getSpectatorAccess'),
+        request: () => call('requestSpectatorAccess'),
+        decide: (request: string, choice: string) => call('decideSpectatorAccess', request, choice),
+      };
+    };
+    const host = await enter('alice');
+    const viewer = await enter('viewer');
+    return { manager, room, enter, connect, broadcasts, host, viewer };
+  }
+
+  test.each(['created', 'locked', 'started'])(
+    'approval in a %s room discloses identities but keeps roles private',
+    async (stage) => {
+      const { room, enter, broadcasts, host, viewer } = await table();
+      if (stage === 'locked') room.toggleLockedState();
+      if (stage === 'started') room.startGame();
+      const other = await enter('other');
+      broadcasts.length = 0;
+      expect(viewer.request()).toBe(true);
+      expect(viewer.access()).toEqual({ status: 'pending' });
+      expect(viewer.request()).toHaveProperty('error');
+      expect(broadcasts.filter((entry) => entry.channel === 'user:alice')).toEqual([
+        { channel: 'user:alice', event: 'spectatorAccessChanged', value: 'table' },
+      ]);
+      expect(broadcasts.some((entry) => entry.channel === 'room:table')).toBe(false);
+      const [{ requestID, userID }] = host.access().requests;
+      expect(userID).toBe('viewer');
+      expect(other.decide(requestID, 'allow')).toHaveProperty('error');
+      expect(host.decide(requestID, 'allow')).toBe(true);
+      expect(host.decide(requestID, 'block')).toHaveProperty('error');
+      if (stage !== 'started') {
+        expect(viewer.access()).toEqual({ status: 'approved' });
+        expect(room.calculateRoomState().roleSpectatorIDs).toEqual(['viewer']);
+        room.startGame();
+      }
+      if (room.data.stage !== 'started') throw Error('Game did not start');
+      const game = room.data.manager.game;
+      const roles = Object.fromEntries(game.players.map((p) => [p.userID, p.role.role]));
+      expect(viewer.access()).toEqual({ status: 'approved', roles });
+      expect((await enter('viewer')).access()).toEqual({ status: 'approved', roles });
+      expect(other.access()).toEqual({ status: 'available' });
+      expect(host.access()).toEqual({ status: 'host', requests: [] });
+      expect(room.players).not.toContain('viewer');
+      expect((room.calculateRoomState() as StartedRoomState).game.players.every((p) => p.role === 'unknown')).toBe(
+        true,
+      );
+      expect(broadcasts).toContainEqual({
+        channel: 'room:table',
+        event: 'roleSpectatorsUpdated',
+        value: 'table',
+        detail: ['viewer'],
+      });
+      for (const id of [...room.players, undefined]) {
+        expect(room.calculateRoomState(id).roleSpectatorIDs).toEqual(['viewer']);
+      }
+      for (const entry of broadcasts.filter((e) => e.event === 'roomUpdated' && e.channel === 'room:table')) {
+        const state = entry.value as StartedRoomState;
+        expect(state.game?.players.every((p) => p.role === 'unknown') ?? true).toBe(true);
+      }
+      viewer.handlers.leaveRoom('table');
+      expect(viewer.access()).toHaveProperty('error');
+      game.endGame('manualy');
+      expect((await enter('viewer')).access()).toHaveProperty('error');
+      expect(room.calculateRoomState().roleSpectatorIDs).toBeUndefined();
+    },
+  );
+
+  test('each approval applies to just one pending spectator and leaves the other request intact', async () => {
+    const { host, viewer, enter, room } = await table();
+    const other = await enter('other');
+    viewer.request();
+    other.request();
+    const [first, second] = host.access().requests;
+    expect(host.decide(second.requestID, 'allow')).toBe(true);
+    expect(host.access().requests).toEqual([first]);
+    expect(viewer.access().status).toBe('pending');
+    expect(room.calculateRoomState().roleSpectatorIDs).toEqual(['other']);
+    room.startGame();
+    expect(host.decide(first.requestID, 'allow')).toBe(true);
+    expect(room.calculateRoomState().roleSpectatorIDs).toEqual(['other', 'viewer']);
+    expect(viewer.access().roles).toEqual(other.access().roles);
+    expect(() => room.startGame()).toThrow('forbidden');
+  });
+
+  test('only joined authenticated spectators can ask and only the current host can decide', async () => {
+    const { host, viewer, connect, enter, room } = await table();
+    const bob = await enter('bob');
+    expect(connect().handlers.requestSpectatorAccess).toBeUndefined();
+    const reply = jest.fn();
+    connect('outsider').handlers.requestSpectatorAccess('table', reply);
+    expect(reply).toHaveBeenCalledWith({ error: 'forbidden' });
+    expect(host.request()).toHaveProperty('error');
+    expect(bob.request()).toHaveProperty('error');
+    expect(bob.access()).toHaveProperty('error');
+    viewer.request();
+    const [{ requestID }] = host.access().requests;
+    host.handlers.transferHost('table', 'bob');
+    expect(host.decide(requestID, 'allow')).toHaveProperty('error');
+    expect(bob.access().requests).toEqual([{ userID: 'viewer', requestID }]);
+    expect(bob.decide(requestID, 'anything')).toEqual({ error: 'invalidRequest' });
+    room.startGame();
+    expect(bob.decide(requestID, 'allow')).toBe(true);
+    expect(viewer.access().roles).toBeDefined();
+  });
+
+  test('decline cools down, block survives reconnects and taking a seat, rematch starts clean', async () => {
+    const { host, viewer, enter, broadcasts, room, manager } = await table();
+    viewer.request();
+    const old = host.access().requests[0].requestID;
+    host.decide(old, 'decline');
+    expect(viewer.access()).toEqual({ status: 'declined', retryAfterMs: 60000 });
+    expect((await enter('viewer')).request()).toHaveProperty('error');
+    jest.advanceTimersByTime(60000);
+    expect(viewer.request()).toBe(true);
+    expect(host.decide(old, 'allow')).toHaveProperty('error');
+    expect(host.decide(host.access().requests[0].requestID, 'block')).toBe(true);
+    const again = await enter('viewer');
+    again.handlers.joinGame('table');
+    expect(room.players).toContain('viewer');
+    again.handlers.leaveGame('table');
+    jest.advanceTimersByTime(120000);
+    broadcasts.length = 0;
+    expect(again.access()).toEqual({ status: 'blocked' });
+    expect(again.request()).toHaveProperty('error');
+    expect(broadcasts).toHaveLength(0);
+    room.startGame();
+    expect(viewer.request()).toHaveProperty('error');
+    if (room.data.stage !== 'started') throw Error('Game did not start');
+    room.data.manager.game.endGame('manualy');
+    manager.restartRoom('table');
+    expect((await enter('viewer', room.nextRoomID)).request()).toBe(true);
+  });
+
+  test.each([false, true])('taking a seat cancels a spectator request or grant (approved=%s)', async (approved) => {
+    const { host, viewer, room } = await table();
+    viewer.request();
+    const [{ requestID }] = host.access().requests;
+    if (approved) host.decide(requestID, 'allow');
+    viewer.handlers.joinGame('table');
+    expect(host.decide(requestID, 'allow')).toHaveProperty('error');
+    expect(host.access().requests).toEqual([]);
+    expect(room.calculateRoomState().roleSpectatorIDs ?? []).toEqual([]);
+    room.startGame();
+    expect(viewer.access()).toHaveProperty('error');
+    expect(viewer.request()).toHaveProperty('error');
+  });
+
+  test('human spectator endpoints reject bot games and replaced rooms', async () => {
+    const { room, viewer } = await table();
+    room.ai = { status: 'ready', fallbacks: 0, message: '' };
+    expect(viewer.request()).toHaveProperty('error');
+    expect(viewer.access()).toHaveProperty('error');
+    room.ai = undefined;
+    room.nextRoomID = 'next';
+    expect(viewer.request()).toHaveProperty('error');
+  });
 });

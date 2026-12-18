@@ -3,6 +3,26 @@
  * This file contains translations for room and main page
  */
 export default {
+  spectators: {
+    request: 'Ver todos los roles',
+    explain: 'Si el anfitrión acepta tu solicitud, verás todos los roles y toda la mesa verá tu nombre.',
+    send: 'Enviar solicitud',
+    incoming: 'Solicitud de espectador',
+    question: '¿Permitir ver todos los roles?',
+    public: 'Toda la mesa verá el nombre del espectador.',
+    allow: 'Permitir',
+    decline: 'Rechazar',
+    block: 'Bloquear solicitudes esta partida',
+    requests: 'Solicitudes',
+    pending: 'Esperando al anfitrión',
+    declined: 'Solicitud rechazada',
+    again: 'Reintenta en {time}',
+    blocked: 'Solicitudes bloqueadas esta partida',
+    viewer: 'Espectador | Espectadores',
+    before: 'verá todos los roles | verán todos los roles',
+    live: 've todos los roles | ven todos los roles',
+    retry: 'Actualizar acceso',
+  },
   room: {
     errorNotFound: 'Este UUID es incorrecto',
     backToLobby: 'Volver al lobby',

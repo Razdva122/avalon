@@ -5,9 +5,11 @@ import type { TRoomData, TStartedRoomData } from '@/room/interface';
 import { eventBus } from '@/helpers';
 import { GameManager } from '@/core/game-manager';
 import { Chat } from '@/room/chat';
+import { RoleSpectators } from '@/room/spectators';
 import * as _ from 'lodash';
 
 export class Room {
+  readonly spectators = new RoleSpectators(this);
   onChatMessage?: (entry: import('@avalon/types').ChatMessage) => void;
   persistChatMessage?: (userID: string, text: string, requestID?: string) => Promise<unknown>;
   ai?: import('@avalon/types').AiRoomState;
@@ -41,6 +43,7 @@ export class Room {
     }
 
     if (!this.players.find((id) => id === userID) && this.players.length < this.maxCapacity) {
+      this.spectators.takeSeat(userID);
       this.players.push(userID);
       this.updateRoomState();
     }
@@ -120,6 +123,7 @@ export class Room {
   }
 
   startGame(selectedRole?: { userID: string; role: import('@avalon/types').TRoles }) {
+    if (this.data.stage === 'started') throw Error('forbidden');
     this.data = this.createStartedGame(this.players, selectedRole);
     this.startAt = this.data.startAt;
     this.updateRoomState(true);
@@ -138,6 +142,7 @@ export class Room {
   protected roomStateFor(data: TRoomData, players: string[], userID?: string): TRoomState {
     const roomState = {
       ai: this.ai,
+      roleSpectatorIDs: this.spectators.publicIDs,
       archived: Boolean(this.nextRoomID),
       roomID: this.roomID,
       leaderID: this.leaderID,

@@ -29,6 +29,21 @@ games and chat does not make active games survive a restart. Deploy only during
 an idle window; adding backend replicas requires considering room ownership,
 socket routing and every worker's concurrency semantics.
 
+### Spectator access to roles
+
+In human rooms, a signed-in spectator can request access before the deal or
+during play. The current host decides each request. A decline starts a one-minute
+cooldown. A block stops further requests from that account for the game while
+leaving ordinary viewing and player seats available. Taking a seat cancels a
+pending request or grant. A rematch starts with fresh permissions.
+
+`room/spectators` keeps decisions by account across reconnects. Everyone in the
+room sees the approved accounts via `roleSpectatorsUpdated` and the live room
+snapshot. The list records who has access even if a spectator disconnects.
+Only the host can read the queue. Only a joined, approved spectator can fetch
+the current role map through `getSpectatorAccess`. This leaves the public game
+state and mission history unchanged.
+
 ## Feature services
 
 | Feature                       | Backend                   | Guide                                                          |

@@ -2,11 +2,19 @@ import { index, prop } from '@typegoose/typegoose';
 
 import { VisualGameState } from '../game/state';
 import { GameOptions } from '../game/options';
+import type { TRoles } from '../game/roles';
 import type { AiLanguage } from './ai-language';
 
 export * from './list';
 
 export type TRoomState = CreatedRoomState | LockedRoomState | StartedRoomState;
+
+export type SpectatorDecision = 'allow' | 'decline' | 'block';
+export type SpectatorAccess =
+  | { status: 'host'; requests: { requestID: string; userID: string }[] }
+  | { status: 'available' | 'pending' | 'blocked' }
+  | { status: 'declined'; retryAfterMs: number }
+  | { status: 'approved'; roles?: Record<string, TRoles> };
 
 export type TVoteTarget = 'endGame' | 'endAndRestartGame';
 
@@ -171,6 +179,8 @@ export { aiRosterInfo } from './ai-roster';
 
 export class BaseRoomState {
   public ai?: AiRoomState;
+  /** Live disclosure only. Requests, decisions and role maps are private. */
+  public roleSpectatorIDs?: string[];
   // Response-only: archived games have no live room or voice conversation.
   public archived?: boolean;
 

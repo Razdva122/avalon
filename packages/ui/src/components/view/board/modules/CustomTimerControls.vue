@@ -376,7 +376,7 @@ export default defineComponent({
 .timer-settings-header h2 {
   font-size: 18px;
 }
-@media (min-width: 960px) {
+@media (min-width: 1120px) and (min-height: 581px) {
   .timer-toolbar {
     display: flex;
     align-items: flex-end;
@@ -412,7 +412,7 @@ export default defineComponent({
     order: 4;
   }
 }
-@media (max-width: 959px) {
+@media (max-width: 1119px), (max-height: 580px) {
   .timer-toolbar {
     width: min(360px, calc(100vw - 32px));
   }

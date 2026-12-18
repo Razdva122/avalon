@@ -9,6 +9,7 @@ import { AiService } from '@/ai/service';
 import { BotRoom } from '@/ai/room';
 import { getBotProfile } from '@/ai/agents';
 import { registerChatEndpoints } from '@/room/chat-endpoints';
+import { registerSpectatorEndpoints } from '@/room/spectators';
 import { ChatService } from '@/room/chat-service';
 import { ChatRepository } from '@/room/chat-repository';
 import { registerStickerEndpoints } from '@/stickers/endpoints';
@@ -582,6 +583,7 @@ export class Manager {
     registerStickerEndpoints(socket, userID, this.stickersManager, this.chatService);
 
     registerChatEndpoints(socket, userID, this.chatService);
+    registerSpectatorEndpoints(socket, userID, this.rooms);
 
     socket.on('joinGame', (uuid) => {
       const room = this.rooms[uuid];

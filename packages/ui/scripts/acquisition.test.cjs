@@ -356,6 +356,10 @@ async function activeRoom(helper) {
     '@/helpers/room-session': script('../src/helpers/room-session.ts', {}),
     '@/helpers/game-state-manager': script('../src/helpers/game-state-manager/index.ts', { vue: runtime }),
     '@/helpers/composables/useRoomStickers': { useRoomStickers() {} },
+    '@/helpers/composables/useSpectatorAccess': script('../src/helpers/composables/useSpectatorAccess.ts', {
+      vue: runtime,
+      '@/api/socket': { socket },
+    }),
     '@/helpers/beginner-tips-session': { beginnerTipsSession: {}, startBeginnerTips() {} },
     '@vueuse/core': { useWindowSize: () => ({ width: vue.ref(1200), height: vue.ref(800) }) },
     '@/helpers/event-bus': { emit() {} },
