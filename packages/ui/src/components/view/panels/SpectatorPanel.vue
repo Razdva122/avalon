@@ -54,24 +54,24 @@
       <template v-if="dialog === 'decide' && current">
         <div class="applicant" aria-live="polite">
           <UserPreview :key="current.requestID" :userID="current.userID" size="large" />
-          <h3>{{ $t('spectators.question') }}</h3>
-          <p>{{ $t('spectators.public') }}</p>
+          <h3>{{ t('spectators.question') }}</h3>
+          <p>{{ t('spectators.public') }}</p>
         </div>
         <div class="spectator-choices">
           <v-btn variant="flat" color="inset-hover" :disabled="busy || switching" @click="decide('decline')">{{
-            $t('spectators.decline')
+            t('spectators.decline')
           }}</v-btn>
           <v-btn
             variant="flat"
             color="primary"
             :disabled="busy || switching || store.state.users[current.userID]?.status !== 'ready'"
             @click="decide('allow')"
-            >{{ $t('spectators.allow') }}</v-btn
+            >{{ t('spectators.allow') }}</v-btn
           >
         </div>
         <button type="button" class="block-requests" :disabled="busy || switching" @click="decide('block')">
           <span class="material-icons lock_outline" aria-hidden="true"></span>
-          {{ $t('spectators.block') }}
+          {{ t('spectators.block') }}
         </button>
       </template>
       <template v-else>
@@ -86,9 +86,9 @@
           </div>
         </div>
         <template v-else-if="canRequest">
-          <p>{{ $t('spectators.explain') }}</p>
+          <p>{{ t('spectators.explain') }}</p>
           <v-btn class="send-request" block variant="flat" color="primary" :loading="busy" @click="sendRequest">{{
-            $t('spectators.send')
+            t('spectators.send')
           }}</v-btn>
         </template>
       </template>
@@ -104,6 +104,7 @@ import type { SpectatorAccess, SpectatorDecision } from '@avalon/types';
 import UserPreview from '@/components/user/UserPreview.vue';
 import eventBus from '@/helpers/event-bus';
 import { useStore } from '@/store';
+import { spectatorMessages } from './spectatorMessages';
 
 const props = defineProps<{
   ids: string[];
@@ -118,7 +119,7 @@ const emit = defineEmits<{
   decide: [requestID: string, decision: SpectatorDecision];
 }>();
 const store = useStore();
-const { t } = useI18n();
+const { t } = useI18n({ useScope: 'local', messages: spectatorMessages });
 const dialog = ref<'list' | 'request' | 'decide'>();
 let previousFocus: HTMLElement | null;
 watch(dialog, (open, previous) => {

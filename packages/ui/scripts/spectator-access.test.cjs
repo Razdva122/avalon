@@ -3,6 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ts = require('typescript');
 const vue = require('vue');
+const { createI18n } = require('vue-i18n');
+
+const translations = {};
+const localSource = fs.readFileSync(require.resolve('../src/components/view/panels/spectatorMessages.ts'), 'utf8');
+new Function(
+  'exports',
+  ts.transpileModule(localSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
+)(translations);
 
 const source = fs.readFileSync(require.resolve('../src/helpers/composables/useSpectatorAccess.ts'), 'utf8');
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
@@ -122,7 +130,8 @@ function panelFixture(t, access) {
   }).outputText;
   const imports = {
     vue,
-    'vue-i18n': { useI18n: () => ({ t: (key, params) => params?.time ?? key }) },
+    'vue-i18n': { useI18n: ({ messages }) => createI18n({ legacy: false, messages, locale: 'ru' }).global },
+    './spectatorMessages': translations,
     '@/store': { useStore: () => ({ state: { profile: { id: 'user' } } }) },
     '@/components/user/UserPreview.vue': {},
     '@/helpers/event-bus': {},
@@ -163,7 +172,7 @@ test('personal request status never replaces the public disclosure or lets the v
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
   const { panel, props, events } = panelFixture(t, { status: 'available' });
   props.ids = ['other'];
-  assert.match(panel.disclosure, /spectators.before/);
+  assert.equal(panel.disclosure, 'Зритель увидит все роли');
   panel.openAction();
   panel.sendRequest();
   props.access = { status: 'pending' };
@@ -172,15 +181,15 @@ test('personal request status never replaces the public disclosure or lets the v
   props.started = true;
   props.access = { status: 'declined', retryAfterMs: 12500 };
   await vue.nextTick();
-  assert.equal(panel.countdown, '0:13');
+  assert.match(panel.countdown, /0:13$/);
   t.mock.timers.tick(3000);
-  assert.equal(panel.countdown, '0:10');
+  assert.match(panel.countdown, /0:10$/);
   panel.sendRequest();
   props.access = { status: 'blocked' };
   await vue.nextTick();
   assert.equal(panel.countdown, undefined);
-  assert.equal(panel.action.label, 'spectators.blocked');
-  assert.match(panel.disclosure, /spectators.live/);
+  assert.equal(panel.action.label, translations.spectatorMessages.ru.spectators.blocked);
+  assert.equal(panel.disclosure, 'Зритель видит все роли');
   panel.sendRequest();
   assert.deepEqual(events, [['request']]);
 });

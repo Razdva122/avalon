@@ -98,6 +98,7 @@ test('wiki articles are deferred without losing any translations in all seven la
   })) {
     const common = JSON.parse(fs.readFileSync(path.join(ui, `src/i18n/generated/${language}.json`), 'utf8'));
     assert.equal(common.rules, undefined, `${language}: full rules must not be shared`);
+    assert.equal(common.spectators, undefined, `${language}: spectator messages belong to the game table`);
     assert.equal(common.merlin, undefined, `${language}: full role articles must not be shared`);
     assert.ok(common.roles.merlin);
     assert.ok(common.wiki);

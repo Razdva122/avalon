@@ -3,26 +3,6 @@
  * This file contains translations for room and main page
  */
 export default {
-  spectators: {
-    request: '查看所有角色',
-    explain: '房主同意後，你就能看到所有角色。房間裡的所有人都會看到你的名字。',
-    send: '送出申請',
-    incoming: '觀眾申請',
-    question: '允許查看所有角色嗎？',
-    public: '房間裡的所有人都會看到這位觀眾的名字。',
-    allow: '允許',
-    decline: '拒絕',
-    block: '本局禁止再次申請',
-    requests: '觀眾申請',
-    pending: '等待房主同意',
-    declined: '申請已被拒絕',
-    again: '{time} 後可重試',
-    blocked: '本局已禁止再次申請',
-    viewer: '觀眾',
-    before: '將能看到所有角色',
-    live: '能看到所有角色',
-    retry: '重新整理權限',
-  },
   room: {
     errorNotFound: '這是錯誤的uuid',
     backToLobby: '返回大廳',
