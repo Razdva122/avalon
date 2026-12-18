@@ -8,64 +8,87 @@
     class="excalibur-overlay"
     aria-labelledby="excalibur-title"
     @update:model-value="close('close')"
-    @after-enter="draw"
+    @after-enter="onOpen"
     @after-leave="returned ? emit('back') : emit('close')"
   >
-    <section class="jump-panel" :class="{ 'jump-dark': isDark }" @keydown="keyDown" @keyup="keyUp">
+    <section
+      class="jump-panel"
+      :class="{ 'jump-dark': isDark, 'jump-playing': mode === 'playing' }"
+      @keydown="keyDown"
+      @keyup="keyUp"
+      @pointerdown="beginSteering"
+      @pointermove="moveSteering"
+      @pointerup="release"
+      @pointercancel="release"
+      @lostpointercapture.self="release"
+      @contextmenu.prevent
+      @selectstart.prevent
+      @dragstart.prevent
+    >
       <header class="jump-header">
         <button type="button" class="jump-icon" :aria-label="backLabel" @click="close('back')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
             <path d="m14 6-6 6 6 6" />
           </svg>
         </button>
-        <span class="jump-eyebrow">AVALON <span aria-hidden="true">/</span> PLAYGROUND</span>
+        <div class="jump-identity">
+          <h2 id="excalibur-title">Excalibur Jump<span aria-hidden="true">.</span></h2>
+          <p>{{ copy.lake }}</p>
+        </div>
+        <div class="jump-stats">
+          <div class="jump-stat">
+            <span>{{ copy.height }}</span> <strong data-jump-height>{{ format(score) }}</strong>
+          </div>
+          <div class="jump-stat jump-best">
+            <span>{{ copy.best }}</span> <strong>{{ format(best) }}</strong>
+          </div>
+          <button
+            type="button"
+            class="jump-hold"
+            :disabled="mode !== 'playing'"
+            :aria-label="copy.pauseLabel"
+            :title="copy.pauseHint"
+            aria-keyshortcuts="Space"
+            @click="pauseRun"
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="5" y="4" width="5" height="16" rx="1.5" />
+              <rect x="14" y="4" width="5" height="16" rx="1.5" />
+            </svg>
+          </button>
+        </div>
         <button type="button" class="jump-icon" :aria-label="copy.close" @click="close('close')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
             <path d="m6 6 12 12M18 6 6 18" />
           </svg>
         </button>
       </header>
-      <div class="jump-identity">
-        <h2 id="excalibur-title">Excalibur Jump<span aria-hidden="true">.</span></h2>
-        <p>{{ copy.lake }}</p>
-      </div>
-      <div class="jump-stats">
-        <div class="jump-stat">
-          <span>{{ copy.height }}</span> <strong data-jump-height>{{ format(score) }}</strong>
-        </div>
-        <div class="jump-stat jump-best">
-          <span>{{ copy.best }}</span> <strong>{{ format(best) }}</strong>
-        </div>
-      </div>
-      <div class="jump-field">
-        <div ref="backdrop" class="jump-backdrop" aria-hidden="true"></div>
-        <canvas
-          ref="canvas"
-          :width="WIDTH * 2"
-          :height="HEIGHT * 2"
-          tabindex="0"
-          :aria-label="copy.controls"
-          @pointerdown="beginFieldSteering"
-          @pointermove="moveFieldSteering"
-          @pointerup="release"
-          @pointercancel="release"
-          @lostpointercapture="release"
-        />
-        <div v-if="surging && mode === 'playing'" class="jump-surge" role="status">{{ copy.surge }}</div>
-        <span class="jump-mordred-spoken" role="status">{{
-          mordredSeconds && mode === 'playing' ? copy.mordredWarning : ''
-        }}</span>
-        <div
-          v-if="mordredSeconds > MORDRED_DURATION - MORDRED_TRANSITION && mode === 'playing'"
-          class="jump-mordred-title"
-          aria-hidden="true"
-        >
-          Mordred is coming
-        </div>
-        <div v-if="mordredSeconds && mode === 'playing'" class="jump-mordred">
-          <img :src="mordredPortrait" alt="" width="30" height="30" />
-          <strong>{{ copy.mordred }}</strong>
-          <span class="jump-mordred-time" role="timer">{{ format(mordredSeconds) }}{{ copy.seconds }}</span>
+      <div class="jump-stage">
+        <div class="jump-field">
+          <div ref="backdrop" class="jump-backdrop" aria-hidden="true"></div>
+          <canvas
+            ref="canvas"
+            :width="WIDTH * 2"
+            :height="HEIGHT * 2"
+            :tabindex="mode === 'playing' ? 0 : -1"
+            :aria-label="copy.controls"
+          />
+          <div v-if="surging && mode === 'playing'" class="jump-surge" role="status">{{ copy.surge }}</div>
+          <span class="jump-mordred-spoken" role="status">{{
+            mordredSeconds && mode === 'playing' ? copy.mordredWarning : ''
+          }}</span>
+          <div
+            v-if="mordredSeconds > MORDRED_DURATION - MORDRED_TRANSITION && mode === 'playing'"
+            class="jump-mordred-title"
+            aria-hidden="true"
+          >
+            {{ copy.mordredTitle }}
+          </div>
+          <div v-if="mordredSeconds && mode === 'playing'" class="jump-mordred">
+            <img :src="mordredPortrait" alt="" width="30" height="30" />
+            <strong>{{ copy.mordred }}</strong>
+            <span class="jump-mordred-time" role="timer">{{ format(mordredSeconds) }}{{ copy.seconds }}</span>
+          </div>
         </div>
         <div v-if="mode !== 'playing'" class="jump-message">
           <div class="jump-message-card">
@@ -75,27 +98,32 @@
               {{ copy.hint }} <span class="jump-key-hint">{{ copy.keyHint }}</span>
               <span class="jump-touch-hint">{{ copy.touchHint }}</span>
             </p>
-            <button type="button" class="jump-action" @click="start">{{ copy[action] }}</button>
+            <button ref="actionButton" type="button" class="jump-action" @click="start">{{ copy[action] }}</button>
           </div>
         </div>
       </div>
       <div class="jump-controls">
         <button
-          v-for="(label, index) in [copy.left, copy.right]"
-          :key="index"
+          v-for="side in [-1, 1]"
+          :key="side"
           type="button"
-          :class="index === 0 ? 'jump-left' : 'jump-right'"
-          :aria-label="label"
+          :class="side < 0 ? 'jump-left' : 'jump-right'"
+          :aria-label="side < 0 ? copy.left : copy.right"
+          :aria-keyshortcuts="side < 0 ? 'ArrowLeft A' : 'ArrowRight D'"
+          :aria-pressed="direction === side"
           :disabled="mode !== 'playing'"
-          @pointerdown="hold($event, index === 0 ? -1 : 1)"
-          @lostpointercapture="release"
-          @pointerup="release"
-          @pointercancel="release"
         >
-          {{ index === 0 ? '←' : '→' }}
-        </button>
-        <button type="button" class="jump-hold" :disabled="mode !== 'playing'" @click="pauseRun">
-          {{ copy.pauseLabel }}
+          <svg
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path d="M4 12h16M11 5l-7 7 7 7" />
+          </svg>
+          <kbd aria-hidden="true">{{ side < 0 ? 'A' : 'D' }}</kbd>
         </button>
       </div>
     </section>
@@ -112,7 +140,7 @@ const recordKey = 'avalon.playground.excalibur-jump.best';
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useTheme } from 'vuetify';
 import { getAvatarPathByID } from '@/helpers/images';
@@ -145,6 +173,7 @@ const copy = computed(() =>
         best: 'Рекорд',
         surge: 'Рывок!',
         mordred: 'Мордред',
+        mordredTitle: 'Мордред приближается',
         mordredWarning: 'Мордред приближается. Обзор сужается.',
         seconds: ' с',
         ready: 'Пробуждение меча',
@@ -154,12 +183,13 @@ const copy = computed(() =>
         resume: 'Продолжить',
         retry: 'Ещё раз',
         pauseLabel: 'Пауза',
+        pauseHint: 'Пауза (Пробел)',
         close: 'Вернуться к столу',
-        hint: 'Меч отскакивает сам. Ведите его к следующему уступу.',
+        hint: 'Меч прыгает сам. Первый уступ справа.',
         firstLedge: 'Цель первого прыжка — уступ справа.',
-        keyHint: 'Удерживайте ← или →.',
-        touchHint: 'Удерживайте левую или правую сторону поля.',
-        controls: 'Поле Excalibur Jump. Используйте стрелки или удерживайте левую или правую сторону поля.',
+        keyHint: 'Управляйте стрелками или клавишами A и D. Пробел — пауза.',
+        touchHint: 'Удерживайте левую или правую половину экрана.',
+        controls: 'Поле Excalibur Jump. Используйте стрелки или удерживайте левую или правую половину экрана.',
         left: 'Двигаться влево',
         right: 'Двигаться вправо',
       }
@@ -169,6 +199,7 @@ const copy = computed(() =>
         best: 'Best',
         surge: 'Rune surge!',
         mordred: 'Mordred',
+        mordredTitle: 'Mordred is coming',
         mordredWarning: 'Mordred is coming. Your vision is narrowing.',
         seconds: 's',
         ready: 'Awaken the sword',
@@ -178,12 +209,13 @@ const copy = computed(() =>
         resume: 'Resume',
         retry: 'Try again',
         pauseLabel: 'Pause',
+        pauseHint: 'Pause (Space)',
         close: 'Return to table',
-        hint: 'The sword bounces on its own. Steer it toward the next ledge.',
+        hint: 'The sword jumps automatically. The first ledge is on the right.',
         firstLedge: 'Aim for the ledge on the right on your first jump.',
-        keyHint: 'Hold ← or →.',
-        touchHint: 'Hold either side of the playfield.',
-        controls: 'Excalibur Jump playfield. Use the arrow keys or hold either side of the playfield.',
+        keyHint: 'Hold an arrow key, A or D to steer. Space pauses the game.',
+        touchHint: 'Hold the left or right half of the screen.',
+        controls: 'Excalibur Jump playfield. Use the arrow keys or hold the left or right half of the screen.',
         left: 'Move left',
         right: 'Move right',
       },
@@ -191,6 +223,7 @@ const copy = computed(() =>
 const formatter = computed(() => new Intl.NumberFormat(locale.value));
 const format = (value: number) => formatter.value.format(value);
 const canvas = ref<HTMLCanvasElement>();
+const actionButton = ref<HTMLButtonElement>();
 const backdrop = ref<HTMLElement>();
 const open = ref(true);
 const mode = ref<'ready' | 'paused' | 'playing' | 'over'>(savedRun ? (savedRun.over ? 'over' : 'paused') : 'ready');
@@ -201,8 +234,9 @@ let frame = 0;
 let lastTime = 0;
 let remaining = 0;
 const keys = { ArrowLeft: -1, ArrowRight: 1, KeyA: -1, KeyD: 1 };
-const pressed = new Set<keyof typeof keys>();
-const pointers = new Map<number, number>();
+// The newest held input wins. Lifting a thumb restores the other one.
+const inputs = reactive(new Map<number | string, number>());
+const direction = computed(() => Array.from(inputs.values()).at(-1) ?? 0);
 const score = ref(height(run));
 const surging = ref(run.surge > 0);
 const mordredSeconds = ref(Math.ceil(mordredTime(run)));
@@ -248,8 +282,7 @@ function saveRecord() {
 
 function stop() {
   cancelAnimationFrame(frame);
-  pressed.clear();
-  pointers.clear();
+  inputs.clear();
   saveRecord();
 }
 
@@ -257,7 +290,7 @@ function pauseRun() {
   if (mode.value !== 'playing') return;
   mode.value = 'paused';
   stop();
-  void nextTick(() => canvas.value?.parentElement?.querySelector('button')?.focus({ preventScroll: true }));
+  focusAction();
 }
 
 function close(target: 'back' | 'close') {
@@ -271,12 +304,8 @@ function tick(time: number) {
   if (mode.value !== 'playing') return;
   if (lastTime) remaining += Math.min(0.05, (time - lastTime) / 1000);
   lastTime = time;
-  const direction = Math.sign(
-    [...pressed].reduce((sum, key) => sum + keys[key], 0) +
-      [...pointers.values()].reduce((sum, input) => sum + input, 0),
-  );
   while (remaining >= JUMP_STEP && !run.over) {
-    advance(run, JUMP_STEP, direction);
+    advance(run, JUMP_STEP, direction.value);
     remaining -= JUMP_STEP;
   }
   updateScore();
@@ -284,10 +313,19 @@ function tick(time: number) {
   if (run.over) {
     mode.value = 'over';
     stop();
-    void nextTick(() => canvas.value?.parentElement?.querySelector('button')?.focus({ preventScroll: true }));
+    focusAction();
     return;
   }
   frame = requestAnimationFrame(tick);
+}
+
+function focusAction() {
+  void nextTick(() => actionButton.value?.focus({ preventScroll: true }));
+}
+
+function onOpen() {
+  draw();
+  focusAction();
 }
 
 function start() {
@@ -303,43 +341,52 @@ function start() {
 }
 
 function keyDown(event: KeyboardEvent) {
-  if (mode.value !== 'playing') return;
-  if (typeof keys[event.code as keyof typeof keys] === 'number' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const activation = event.code === 'Space' || event.code === 'Enter';
+  if (event.repeat && activation) {
     event.preventDefault();
-    pressed.add(event.code as keyof typeof keys);
+    return;
+  }
+  if (mode.value !== 'playing') return;
+  const keyDirection = keys[event.code as keyof typeof keys];
+  if (typeof keyDirection === 'number') {
+    event.preventDefault();
+    if (!event.repeat) inputs.set(event.code, keyDirection);
+  } else if (activation) {
+    const target = event.target as HTMLElement;
+    if (target.closest('.jump-controls')) {
+      event.preventDefault();
+      inputs.set(event.code, target.closest('.jump-left') ? -1 : 1);
+    } else if (event.code === 'Space' && !target.closest('button')) {
+      event.preventDefault();
+      pauseRun();
+    }
   }
 }
 
 function keyUp(event: KeyboardEvent) {
-  pressed.delete(event.code as keyof typeof keys);
+  inputs.delete(event.code);
 }
 
-function hold(event: PointerEvent, direction: number) {
-  if (event.button !== 0) return;
-  const button = event.currentTarget as HTMLButtonElement;
-  button.setPointerCapture(event.pointerId);
-  pointers.set(event.pointerId, direction);
+function pointerDirection(event: PointerEvent) {
+  const panel = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  return event.clientX < panel.left + panel.width / 2 ? -1 : 1;
 }
 
-function fieldDirection(event: PointerEvent) {
-  const bounds = (event.currentTarget as HTMLCanvasElement).getBoundingClientRect();
-  const offset = event.clientX - (bounds.left + bounds.width / 2);
-  return Math.abs(offset) > 10 ? Math.sign(offset) : 0;
+function beginSteering(event: PointerEvent) {
+  if (mode.value !== 'playing' || event.button !== 0) return;
+  if ((event.target as Element).closest('button:not(.jump-left, .jump-right)')) return;
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  inputs.set(event.pointerId, pointerDirection(event));
 }
 
-function beginFieldSteering(event: PointerEvent) {
-  if (mode.value === 'playing' && (event.pointerType === 'touch' || event.pointerType === 'pen')) {
-    event.preventDefault();
-    hold(event, fieldDirection(event));
-  }
-}
-
-function moveFieldSteering(event: PointerEvent) {
-  if (pointers.has(event.pointerId)) pointers.set(event.pointerId, fieldDirection(event));
+function moveSteering(event: PointerEvent) {
+  if (inputs.has(event.pointerId)) inputs.set(event.pointerId, pointerDirection(event));
 }
 
 function release(event: PointerEvent) {
-  pointers.delete(event.pointerId);
+  inputs.delete(event.pointerId);
 }
 
 function visibilityChanged() {
@@ -607,49 +654,59 @@ onBeforeUnmount(() => {
 
 .jump-panel {
   @include playground-panel;
-  padding: 10px 24px 18px;
-  max-height: calc(100dvh - 88px);
+  --gap: 10px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--gap);
+  height: 100%;
+  padding: 12px 18px 16px;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.jump-playing {
+  cursor: pointer;
+  touch-action: none;
 }
 .jump-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-}
-.jump-eyebrow {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.15em;
-  color: rgb(var(--v-theme-text-secondary));
-  span {
-    margin-inline: 7px;
-    opacity: 0.5;
-  }
+  gap: var(--gap);
 }
 .jump-icon {
   @include playground-header-icon;
-  svg {
-    width: 22px;
-    height: 22px;
-  }
+}
+.jump-icon svg,
+.jump-hold svg {
+  width: 23px;
+  height: 23px;
 }
 .jump-identity {
+  text-align: center;
   h2 {
-    font-size: clamp(24px, 7.4vw, 43px);
+    font-size: clamp(20px, 6vw, 26px);
     font-weight: 850;
-    line-height: 1.12;
-    letter-spacing: -0.07em;
+    line-height: 1.15;
+    letter-spacing: -0.055em;
     span {
-      color: #b58333;
+      color: rgb(var(--v-theme-support-accent));
     }
   }
   p {
-    margin: 4px 0 14px;
+    margin: 2px 0 0;
     color: rgb(var(--v-theme-text-secondary));
-    font-size: 14px;
+    font-size: 13px;
   }
 }
 .jump-panel button {
   cursor: pointer;
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
 }
 .jump-panel :focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
@@ -657,19 +714,32 @@ onBeforeUnmount(() => {
 }
 .jump-stats {
   display: flex;
-  gap: 10px;
-  margin-bottom: 12px;
+  grid-area: 2 / 1 / 3 / -1;
+  gap: var(--gap);
 }
 .jump-stat {
   @include playground-stat;
+  justify-content: center;
+  padding: 5px 12px;
+  > span:first-child {
+    font-size: 12px;
+  }
+  strong {
+    font-size: 22px;
+  }
 }
 .jump-best {
   @include playground-best;
 }
+.jump-stage {
+  position: relative;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
 .jump-field {
   position: relative;
-  width: min(100%, max(138px, calc((100dvh - 390px) * 320 / 410)));
-  margin-inline: auto;
+  width: min(100%, calc(100cqh * 320 / 410));
   aspect-ratio: 320 / 410;
   overflow: hidden;
   border: 2px solid #967744;
@@ -691,14 +761,14 @@ onBeforeUnmount(() => {
   }
 }
 .jump-field canvas {
-  position: relative;
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  touch-action: none;
 }
 .jump-field canvas:focus-visible {
-  outline-offset: -3px;
+  border-radius: 14px;
+  outline-offset: -2px;
 }
 .jump-surge,
 .jump-mordred-spoken {
@@ -771,14 +841,17 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: 8px;
-  background: rgba(var(--v-theme-surface), 0.18);
+  overflow: auto;
+}
+.jump-panel:not(.jump-playing) .jump-field {
+  opacity: 0.82;
 }
 .jump-message-card {
   display: grid;
   justify-items: center;
   gap: 10px;
-  max-width: 270px;
-  padding: 14px;
+  max-width: 290px;
+  padding: 18px;
   border: 1px solid rgb(var(--v-theme-surface-border));
   border-radius: 14px;
   background: rgba(var(--v-theme-surface), 0.96);
@@ -792,72 +865,167 @@ onBeforeUnmount(() => {
   letter-spacing: -0.03em;
 }
 .jump-message p {
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 1.45;
   color: rgb(var(--v-theme-text-secondary));
+  text-wrap: balance;
+}
+.jump-key-hint {
+  display: block;
+  margin-top: 6px;
 }
 .jump-touch-hint {
   display: none;
 }
-@media (pointer: coarse) {
-  .jump-touch-hint {
-    display: inline;
-  }
-  .jump-key-hint {
-    display: none;
-  }
-}
 .jump-action {
   @include playground-action;
   @include playground-primary;
+  min-width: min(100%, 144px);
+  min-height: 48px;
+  font-size: 15px;
 }
 .jump-action:focus-visible {
   outline-color: rgb(var(--v-theme-on-primary));
   outline-offset: -4px;
 }
+.jump-hold,
+.jump-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-width: 52px;
+  min-height: 48px;
+  border: 1px solid rgb(var(--v-theme-surface-border));
+  border-radius: 12px;
+  color: rgb(var(--v-theme-text-primary));
+}
 .jump-controls {
   display: flex;
-  justify-content: center;
-  gap: 9px;
-  margin-top: 12px;
+  gap: var(--gap);
   button {
-    @include playground-action;
-    display: grid;
-    place-items: center;
-    min-width: 44px;
-    height: 44px;
-    padding: 0 10px;
+    flex: 1;
+    min-height: 56px;
+    background: rgb(var(--v-theme-inset-hover));
+  }
+  svg {
+    width: 28px;
+    height: 28px;
+  }
+  kbd {
+    color: rgb(var(--v-theme-text-primary));
     border: 1px solid rgb(var(--v-theme-surface-border));
-    touch-action: none;
-    user-select: none;
-    &:active {
-      background: rgb(var(--v-theme-inset-hover));
-    }
-    &:disabled {
-      opacity: 0.4;
-      cursor: default;
-    }
+    background: rgb(var(--v-theme-surface));
+    padding: 1px 7px;
+    border-radius: 5px;
+    font-weight: 650;
+    font-size: 14px;
   }
 }
-.jump-controls .jump-left,
-.jump-controls .jump-right {
-  font-size: 19px;
+.jump-right {
+  flex-direction: row-reverse;
+  svg {
+    transform: scaleX(-1);
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .jump-icon:hover,
-  .jump-controls button:enabled:hover {
+  .jump-hold:enabled:hover {
     background: rgb(var(--v-theme-inset-hover));
   }
+  .jump-controls button:enabled:hover {
+    border-color: rgb(var(--v-theme-primary));
+  }
 }
-@media (max-width: 480px) {
-  .jump-panel {
-    padding-inline: 20px;
-    border-radius: 20px;
+.jump-controls button[aria-pressed='true'],
+.jump-hold:enabled:active,
+.jump-icon:active {
+  @include playground-primary;
+  border-color: transparent;
+}
+@media (pointer: coarse) {
+  .jump-touch-hint {
+    display: block;
+    margin-top: 6px;
   }
-  .jump-field {
-    width: min(100%, max(138px, calc((100dvh - 315px) * 320 / 410)));
-  }
-  .jump-eyebrow span {
+  .jump-key-hint,
+  .jump-controls kbd {
     display: none;
+  }
+  .jump-controls button {
+    min-height: clamp(60px, 10dvh, 96px);
+  }
+}
+@media (max-width: 600px), (pointer: coarse), (max-height: 540px) {
+  .jump-panel {
+    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    border: 0;
+    border-radius: 0;
+  }
+}
+@media (max-height: 660px) {
+  .jump-panel {
+    --gap: 8px;
+  }
+  .jump-identity p {
+    display: none;
+  }
+  .jump-stat {
+    padding: 3px 8px;
+    strong {
+      font-size: 19px;
+    }
+  }
+}
+@media (min-width: 500px) and (max-height: 540px),
+  (pointer: coarse) and (min-width: 700px) and (min-aspect-ratio: 6/5) {
+  .jump-panel {
+    grid-template-columns: 1fr 52% 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .jump-header {
+    grid-column: 1 / -1;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+  }
+  .jump-identity h2 {
+    font-size: clamp(18px, 3.5vw, 24px);
+  }
+  .jump-stats {
+    grid-area: auto;
+    width: min(100%, 340px);
+    justify-self: end;
+  }
+  .jump-stage {
+    grid-area: 2 / 2;
+  }
+  .jump-controls {
+    display: contents;
+    button {
+      height: 45%;
+      align-self: end;
+    }
+  }
+}
+@container (max-height: 340px) {
+  .jump-message-card {
+    padding: 10px;
+    gap: 6px;
+  }
+  .jump-message-title {
+    font-size: 16px;
+  }
+  .jump-message p {
+    font-size: 13px;
+    line-height: 1.3;
+  }
+}
+@container (max-height: 200px) {
+  .jump-message {
+    padding: 0;
+  }
+  .jump-message-card {
+    padding: 6px;
   }
 }
 </style>
@@ -869,57 +1037,18 @@ onBeforeUnmount(() => {
   justify-content: flex-start;
 }
 .excalibur-overlay > .v-overlay__content {
-  width: min(var(--excalibur-max-width), calc(100% - 24px));
-  margin: 64px 12px 12px;
+  width: var(--excalibur-max-width);
+  height: min(710px, calc(100dvh - 80px));
+  margin: 64px 12px 16px;
 }
-@media (max-width: 480px) {
-  .excalibur-overlay > .v-overlay__content {
-    margin: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
-    max-height: calc(100dvh - 24px);
-  }
-  .excalibur-overlay .jump-panel {
-    max-height: calc(100dvh - 26px);
-  }
-}
-@media (min-width: 520px) and (max-height: 520px) {
+@media (max-width: 600px), (pointer: coarse), (max-height: 540px) {
   .excalibur-overlay {
-    --excalibur-max-width: 560px;
+    --excalibur-max-width: 100%;
   }
   .excalibur-overlay > .v-overlay__content {
-    margin: 12px;
-    max-height: calc(100dvh - 24px);
-  }
-  .excalibur-overlay .jump-panel {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto auto auto 1fr;
-    grid-template-areas:
-      'field header'
-      'field identity'
-      'field stats'
-      'field inputs';
-    column-gap: 14px;
-    max-height: calc(100dvh - 24px);
-  }
-  .excalibur-overlay .jump-field {
-    grid-area: field;
-    width: max(126px, min(51vw, calc((100dvh - 54px) * 320 / 410)));
-  }
-  .excalibur-overlay .jump-header {
-    grid-area: header;
-  }
-  .excalibur-overlay .jump-identity {
-    grid-area: identity;
-  }
-  .excalibur-overlay .jump-identity h2 {
-    font-size: clamp(20px, 4vw, 32px);
-  }
-  .excalibur-overlay .jump-stats {
-    grid-area: stats;
-  }
-  .excalibur-overlay .jump-controls {
-    grid-area: inputs;
-    align-self: end;
+    height: 100dvh;
+    max-height: 100%;
+    margin: 0;
   }
 }
 </style>

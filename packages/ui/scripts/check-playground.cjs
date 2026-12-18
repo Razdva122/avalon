@@ -498,7 +498,6 @@ const puppeteer = require('puppeteer');
     await page.waitForSelector('.playground-turn-notice', { visible: true });
     await page.locator('.playground-panel .playground-turn-return').click();
     await page.waitForSelector('.playground-panel', { hidden: true });
-    await page.setViewport({ width: 390, height: 720 });
     const spriteRequest = /\/img\/excalibur-(stone|lily|cracked|wood|wood-cracked|sword|rune)\.[a-f0-9]+\.webp/;
     assert.ok(!requests.some((url) => spriteRequest.test(url)), 'Excalibur art is deferred until the game opens');
     await page.locator('.playground-launcher').click();
@@ -524,23 +523,118 @@ const puppeteer = require('puppeteer');
     );
     assert.ok(requests.some((url) => /playground-excalibur[.].*\.js/.test(url)));
     assert.equal(await page.$('.playground-turn-notice'), null, 'turn notices belong to 2048 only');
+    const steering = () =>
+      page.$eval('.jump-controls', (el) => el.querySelector('[aria-pressed="true"]')?.className ?? null);
+    await page.waitForFunction(() => document.activeElement === document.querySelector('.jump-action'));
     assert.ok(
-      await page.$eval('.jump-panel', (el) => el.scrollHeight - el.clientHeight <= 1),
-      'Excalibur controls fit a mobile viewport',
+      await page.$eval('.jump-panel', (el) => el.getBoundingClientRect().right < innerWidth / 2),
+      'desktop players can still see the table',
     );
-    await page.locator('.jump-action').click();
+    await page.keyboard.press('Enter');
+    const field = await page.$eval('.jump-field', (el) => el.getBoundingClientRect().toJSON());
+    await page.mouse.move(field.right - 20, field.top + 50);
+    await page.mouse.down();
+    assert.equal(await steering(), 'jump-right', 'mouse steering uses the panel midpoint');
+    await page.mouse.move(field.left + 20, field.top + 50);
+    assert.equal(await steering(), 'jump-left');
+    await page.keyboard.down('d');
+    assert.equal(await steering(), 'jump-right');
+    await page.keyboard.up('d');
+    assert.equal(await steering(), 'jump-left', 'releasing a newer input restores a held direction');
+    await page.mouse.up();
+    assert.equal(await steering(), null);
+    await page.keyboard.down('d');
+    assert.equal(await steering(), 'jump-right');
+    await page.keyboard.press('Space');
+    await page.keyboard.up('d');
+    await page.waitForSelector('.jump-action', { visible: true });
+    assert.equal(await steering(), null, 'pausing clears held keys');
+    await page.keyboard.press('Space');
+    await page.waitForSelector('.jump-playing');
+    if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'jump-desktop.png') });
+    await page.locator('.jump-icon:last-child').click();
+    await page.waitForSelector('.jump-panel', { hidden: true });
+
+    await page.setViewport({ width: 812, height: 375, isMobile: true, hasTouch: true });
+    await openPicker();
+    await page.locator('.playground-game-excalibur').click();
+    await page.waitForSelector('.jump-action', { visible: true });
+    for (const [width, height] of [
+      [812, 375],
+      [568, 320],
+    ]) {
+      await page.setViewport({ width, height, isMobile: true, hasTouch: true });
+      assert.ok(
+        await page.$eval('.jump-panel', (el) => {
+          const left = el.querySelector('.jump-left').getBoundingClientRect();
+          const right = el.querySelector('.jump-right').getBoundingClientRect();
+          const field = el.querySelector('canvas').getBoundingClientRect();
+          const message = el.querySelector('.jump-message');
+          return (
+            el.scrollHeight - el.clientHeight <= 1 &&
+            message.scrollHeight - message.clientHeight <= 1 &&
+            left.bottom <= innerHeight &&
+            right.bottom <= innerHeight &&
+            left.right < field.left &&
+            field.right < right.left
+          );
+        }),
+        `playfield, start action and both thumb controls fit ${width}×${height}`,
+      );
+    }
+    await page.setViewport({ width: 390, height: 720, isMobile: true, hasTouch: true });
+    assert.ok(
+      await page.$eval('.jump-panel', (el) => {
+        const panel = el.getBoundingClientRect();
+        const field = el.querySelector('canvas').getBoundingClientRect();
+        return (
+          el.scrollHeight - el.clientHeight <= 1 &&
+          panel.width === innerWidth &&
+          panel.height === innerHeight &&
+          field.width > innerWidth * 0.9 &&
+          [...el.querySelectorAll('button')].every((button) => button.offsetHeight >= 44 && button.offsetWidth >= 44)
+        );
+      }),
+      'the game covers the phone without scrolling or shrinking the controls',
+    );
+    await page.tap('.jump-action');
+    await page.waitForSelector('.jump-playing');
     assert.equal(await page.$eval('[data-jump-height]', (el) => Number(el.textContent)), 0);
+    assert.ok(
+      await page.$eval(
+        '.jump-best strong',
+        (el) =>
+          getComputedStyle(el).userSelect === 'none' &&
+          getComputedStyle(el.closest('.jump-panel')).touchAction === 'none' &&
+          !el.dispatchEvent(new Event('contextmenu', { bubbles: true, cancelable: true })),
+      ),
+      'holding on the record does not select text or open a context menu',
+    );
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
-    const jumpTouch = await page.$eval('.jump-panel canvas', (el) => {
-      const bounds = el.getBoundingClientRect();
-      return { x: bounds.left + bounds.width * 0.76, y: bounds.top + bounds.height * 0.6 };
+    const record = await page.$eval('.jump-best strong', (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
-    await touch('touchStart', [jumpTouch]);
+    await touch('touchStart', [record]);
     await new Promise((resolve) => setTimeout(resolve, 285));
     await touch('touchEnd', []);
     await page.waitForFunction(() => Number(document.querySelector('[data-jump-height]').textContent) > 2);
     const initialHeight = await page.$eval('[data-jump-height]', (el) => Number(el.textContent));
-    await page.locator('.jump-hold').click();
+    if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'jump-mobile.png') });
+    const leftEdge = { x: 3, y: 380 };
+    await touch('touchStart', [leftEdge]);
+    assert.equal(await steering(), 'jump-left');
+    await touch('touchMove', [{ x: 196, y: 380 }]);
+    assert.equal(await steering(), 'jump-right', 'crossing the middle switches sides without a dead zone');
+    await touch('touchCancel', []);
+    assert.equal(await steering(), null);
+    await touch('touchStart', [leftEdge]);
+    await touch('touchStart', [leftEdge, { x: 386, y: 717 }]);
+    assert.equal(await steering(), 'jump-right', 'the second thumb takes over even below the arrow');
+    await touch('touchEnd', []);
+    assert.equal(await steering(), null);
+    await page.tap('.jump-hold');
+    await page.waitForSelector('.jump-action', { visible: true });
     const pausedHeight = await page.$eval('[data-jump-height]', (el) => Number(el.textContent));
     assert.ok(pausedHeight >= initialHeight);
     await page.locator('.jump-icon:first-child').click();
@@ -563,22 +657,6 @@ const puppeteer = require('puppeteer');
     assert.equal(await page.$('.jump-surge'), null, 'the opening screen cannot trigger a rune surge');
     await page.locator('.jump-icon:last-child').click();
     await page.waitForSelector('.jump-panel', { hidden: true });
-    await page.setViewport({ width: 812, height: 375, isMobile: true, hasTouch: true });
-    await page.locator('.playground-launcher').click();
-    await page.waitForFunction(() => document.activeElement === document.querySelector('.playground-game-2048'));
-    await page.locator('.playground-game-excalibur').click();
-    await page.waitForSelector('.jump-panel canvas', { visible: true });
-    assert.ok(
-      await page.$eval('.jump-panel', (el) => {
-        const controls = el.querySelector('.jump-controls').getBoundingClientRect();
-        const field = el.querySelector('canvas').getBoundingClientRect();
-        return el.scrollHeight - el.clientHeight <= 1 && controls.bottom <= innerHeight && controls.left > field.right;
-      }),
-      'playfield and controls fit a short landscape viewport together',
-    );
-    await page.locator('.jump-icon:last-child').click();
-    await page.waitForSelector('.jump-panel', { hidden: true });
-    await page.setViewport({ width: 390, height: 720, isMobile: true, hasTouch: true });
     await page.locator('.menu-trigger').click();
     await page.locator('.theme-switch').click();
     await page.waitForFunction(() => document.querySelector('.theme-switch')?.getAttribute('aria-checked') === 'false');
@@ -605,7 +683,7 @@ const puppeteer = require('puppeteer');
     await page.locator('.jump-icon:last-child').click();
     await page.waitForSelector('.jump-panel', { hidden: true });
     console.log(
-      'Excalibur Jump browser checks passed: on-demand art, native touch, landscape, delayed rune, resume and record.',
+      'Excalibur Jump browser checks passed: on-demand art, keyboard, mouse, full-screen touch, landscape, resume and record.',
     );
     fixture.room.game.players[0].features.waitForAction = false;
     fixture.io.emit('gameUpdated', fixture.room.game);

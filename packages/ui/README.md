@@ -167,7 +167,7 @@ Previews use the existing content-hash URLs, immutable cache and image release
 manifest. Both sizes are included in the published UI container. Opening a
 role page after an avatar may download the larger image separately. Historical cloud objects remain available for clients with cached old builds.
 
-## 2048 playground
+## Room playground
 
 The gamepad button to the right of the room voice controls opens a playground on the left of the table, with **2048**, **Excalibur Jump**, and one coming-soon slot. Choosing **2048** opens its responsive game panel. `PlaygroundLauncher.vue`
 loads `Game2048.vue`, its engine, copy and CSS through the `playground-2048` dynamic
@@ -180,9 +180,11 @@ fresh, and blocked storage leaves the game playable with a visible saving notice
 Pointer swipes are confined to the board; arrow keys, WASD and on-screen controls
 are available. When the room requires the player's action and 2048 is open, a persistent notice replaces the game heading without moving the board. The game stays playable, and the notice offers a return-to-table button. The picker remains available during a turn.
 
-**Excalibur Jump** loads on demand in its own chunk. Hold an arrow key, an on-screen arrow, or either side of the playfield on a touchscreen to steer between stone ledges, drifting lilies, cracked slabs that support one bounce, and wooden ledges that support two. A pale mark previews where the sword will land. Rare golden runes launch the sword immediately. Ledges narrow, spread out, and vary more until the height counter reaches about 1500. Closing the panel pauses the attempt in the tab, and the best height is saved on the device.
+**Excalibur Jump** loads on demand in its own chunk. On touchscreens, hold either half of the screen and slide across the middle to change direction. The last thumb down takes priority until it lifts. Navigation and pause buttons stay separate. On desktop, hold either side of the panel with the mouse, use the arrow keys or A/D, and press Space to pause or resume.
 
-Run the engine tests with `node --test packages/ui/scripts/playground-2048.test.cjs`.
+Steer between stone ledges, drifting lilies, cracked slabs that support one bounce, and wooden ledges that support two. A pale mark previews where the sword will land. Rare golden runes launch the sword immediately. Ledges narrow, spread out, and vary more until the height counter reaches about 1500. Closing the panel pauses the attempt in the tab, and the best height is saved on the device.
+
+Run the engine tests with `node --test packages/ui/scripts/{playground-2048,excalibur-jump}.test.cjs`.
 The browser check runs as part of `npm run check:build --workspace=packages/ui`;
 set `PLAYGROUND_SCREENSHOTS` to a directory to capture desktop and mobile previews.
 
