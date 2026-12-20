@@ -7,22 +7,24 @@
     max-width="var(--excalibur-max-width)"
     class="excalibur-overlay"
     aria-labelledby="excalibur-title"
+    @selectstart.prevent
+    @contextmenu.prevent
     @update:model-value="close('close')"
     @after-enter="onOpen"
     @after-leave="returned ? emit('back') : emit('close')"
   >
     <section
+      ref="panel"
       class="jump-panel"
       :class="{ 'jump-dark': isDark, 'jump-playing': mode === 'playing' }"
       @keydown="keyDown"
       @keyup="keyUp"
+      @touchstart="preventTouchSelection"
       @pointerdown="beginSteering"
       @pointermove="moveSteering"
       @pointerup="release"
       @pointercancel="release"
       @lostpointercapture.self="release"
-      @contextmenu.prevent
-      @selectstart.prevent
       @dragstart.prevent
     >
       <header class="jump-header">
@@ -222,6 +224,7 @@ const copy = computed(() =>
 );
 const formatter = computed(() => new Intl.NumberFormat(locale.value));
 const format = (value: number) => formatter.value.format(value);
+const panel = ref<HTMLElement>();
 const canvas = ref<HTMLCanvasElement>();
 const actionButton = ref<HTMLButtonElement>();
 const backdrop = ref<HTMLElement>();
@@ -369,13 +372,28 @@ function keyUp(event: KeyboardEvent) {
 }
 
 function pointerDirection(event: PointerEvent) {
-  const panel = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  return event.clientX < panel.left + panel.width / 2 ? -1 : 1;
+  const bounds = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  return event.clientX < bounds.left + bounds.width / 2 ? -1 : 1;
+}
+
+function isSteeringInput(event: Event) {
+  return mode.value === 'playing' && !(event.target as Element).closest('button:not(.jump-left, .jump-right)');
+}
+
+function preventTouchSelection(event: TouchEvent) {
+  // Cancel the native long press separately from pointer steering. Keep button taps intact.
+  if (event.cancelable && isSteeringInput(event)) event.preventDefault();
+}
+
+function clearGameSelection() {
+  // WebKit can select the entire dialog as a block, even with no selectable text.
+  const selection = document.getSelection();
+  if (!panel.value || !selection?.rangeCount || selection.isCollapsed) return;
+  if (selection.getRangeAt(0).intersectsNode(panel.value)) selection.removeAllRanges();
 }
 
 function beginSteering(event: PointerEvent) {
-  if (mode.value !== 'playing' || event.button !== 0) return;
-  if ((event.target as Element).closest('button:not(.jump-left, .jump-right)')) return;
+  if (event.button !== 0 || !isSteeringInput(event)) return;
   event.preventDefault();
   (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   inputs.set(event.pointerId, pointerDirection(event));
@@ -639,12 +657,14 @@ onMounted(() => {
     // Browser storage is optional.
   }
   window.addEventListener('blur', pauseRun);
+  document.addEventListener('selectionchange', clearGameSelection);
   document.addEventListener('visibilitychange', visibilityChanged);
 });
 onBeforeUnmount(() => {
   stop();
   for (const sprite of Object.values(sprites)) sprite.onload = null;
   window.removeEventListener('blur', pauseRun);
+  document.removeEventListener('selectionchange', clearGameSelection);
   document.removeEventListener('visibilitychange', visibilityChanged);
 });
 </script>
@@ -661,10 +681,7 @@ onBeforeUnmount(() => {
   height: 100%;
   padding: 12px 18px 16px;
   touch-action: manipulation;
-  -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
-  -webkit-user-select: none;
-  user-select: none;
 }
 .jump-playing {
   cursor: pointer;
@@ -1031,6 +1048,12 @@ onBeforeUnmount(() => {
 </style>
 
 <style>
+.excalibur-overlay,
+.excalibur-overlay * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 .excalibur-overlay {
   --excalibur-max-width: 416px;
   align-items: flex-start;

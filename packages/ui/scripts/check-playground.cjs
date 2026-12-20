@@ -605,20 +605,28 @@ const puppeteer = require('puppeteer');
         '.jump-best strong',
         (el) =>
           getComputedStyle(el).userSelect === 'none' &&
+          getComputedStyle(el.closest('.v-overlay__content')).userSelect === 'none' &&
           getComputedStyle(el.closest('.jump-panel')).touchAction === 'none' &&
           !el.dispatchEvent(new Event('contextmenu', { bubbles: true, cancelable: true })),
       ),
-      'holding on the record does not select text or open a context menu',
+      'the record and dialog wrapper suppress selection and the context menu',
     );
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
     const record = await page.$eval('.jump-best strong', (el) => {
       const r = el.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
+    const nativeTouch = await page.evaluateHandle(() => {
+      const result = {};
+      document.addEventListener('touchstart', (event) => (result.prevented = event.defaultPrevented), { once: true });
+      return result;
+    });
     await touch('touchStart', [record]);
     await new Promise((resolve) => setTimeout(resolve, 285));
     await touch('touchEnd', []);
     await page.waitForFunction(() => Number(document.querySelector('[data-jump-height]').textContent) > 2);
+    assert.deepEqual(await nativeTouch.jsonValue(), { prevented: true }, 'steering cancels the native touch gesture');
+    await nativeTouch.dispose();
     const initialHeight = await page.$eval('[data-jump-height]', (el) => Number(el.textContent));
     if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'jump-mobile.png') });
     const leftEdge = { x: 3, y: 380 };
@@ -635,6 +643,23 @@ const puppeteer = require('puppeteer');
     assert.equal(await steering(), null);
     await page.tap('.jump-hold');
     await page.waitForSelector('.jump-action', { visible: true });
+    // A selected block can have empty text in WebKit. Check the range itself.
+    const remainsSelected = (selector) =>
+      page.$eval(selector, async (element) => {
+        const selection = document.getSelection();
+        const range = document.createRange();
+        range.selectNode(element);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        if (!selection.isCollapsed) {
+          await new Promise((resolve) => document.addEventListener('selectionchange', resolve, { once: true }));
+        }
+        const selected = !selection.isCollapsed;
+        selection.removeAllRanges();
+        return selected;
+      });
+    assert.equal(await remainsSelected('.jump-best strong'), false, 'a paused game clears selection of the record');
+    assert.equal(await remainsSelected('.playground-launcher'), true, 'selection outside the game is preserved');
     const pausedHeight = await page.$eval('[data-jump-height]', (el) => Number(el.textContent));
     assert.ok(pausedHeight >= initialHeight);
     await page.locator('.jump-icon:first-child').click();
@@ -645,11 +670,17 @@ const puppeteer = require('puppeteer');
     assert.equal(await page.$eval('.jump-action', (el) => el.textContent.trim()), 'Продолжить');
     assert.equal(await page.$eval('[data-jump-height]', (el) => Number(el.textContent)), pausedHeight);
     await page.locator('.jump-action').click();
-    await page.keyboard.down('ArrowLeft');
+    await touch('touchStart', [leftEdge]);
     await page.waitForFunction(() => document.querySelector('.jump-action')?.textContent.trim() === 'Ещё раз');
-    await page.keyboard.up('ArrowLeft');
+    await touch('touchEnd', []);
+    assert.equal(
+      await remainsSelected('.jump-panel'),
+      false,
+      'holding through a loss cannot leave the whole game selected',
+    );
     assert.ok((await page.evaluate(() => Number(localStorage.getItem('avalon.playground.excalibur-jump.best')))) > 0);
-    await page.locator('.jump-action').click();
+    await page.tap('.jump-action');
+    await page.waitForSelector('.jump-playing');
     await page.keyboard.down('ArrowRight');
     await new Promise((resolve) => setTimeout(resolve, 285));
     await page.keyboard.up('ArrowRight');
