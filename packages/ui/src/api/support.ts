@@ -11,9 +11,9 @@ export async function giveawayRequest(): Promise<GiveawayState> {
   return response.json();
 }
 export interface SupportNetwork {
-  id: 'btc' | 'tron' | 'eth' | 'bsc';
+  id: 'btc' | 'tron' | 'eth' | 'bsc' | 'xno';
   label: string;
-  asset: 'BTC' | 'USDT';
+  asset: 'BTC' | 'USDT' | 'XNO';
   address: string;
   decimals: number;
   contract?: string;

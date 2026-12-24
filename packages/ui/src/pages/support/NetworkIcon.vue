@@ -1,7 +1,7 @@
 <template>
   <svg
     class="network-icon"
-    :viewBox="network === 'btc' ? '0 0 32 32' : '0 0 40 40'"
+    :viewBox="['btc', 'xno'].includes(network) ? '0 0 32 32' : '0 0 40 40'"
     width="36"
     height="36"
     aria-hidden="true"
@@ -20,6 +20,20 @@
         transform="rotate(12 16 16)"
       >
         ₿
+      </text>
+    </template>
+    <template v-else-if="network === 'xno'">
+      <circle cx="16" cy="16" r="16" fill="#209ce9" />
+      <text
+        x="16"
+        y="24"
+        text-anchor="middle"
+        fill="white"
+        font-size="23"
+        font-weight="bold"
+        font-family="Arial, sans-serif"
+      >
+        Ӿ
       </text>
     </template>
     <template v-else>

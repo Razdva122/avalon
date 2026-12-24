@@ -20,6 +20,8 @@ const en = {
     'BTC is credited after 1 confirmation. The USD value uses the exchange rate when the site verifies your transfer.',
   tokenConfirmation:
     'USDT is credited after network confirmation at $1 per token. Use the exact token and network shown above.',
+  xnoConfirmation:
+    'XNO is credited once the send block is confirmed. Enter the block hash of your send. The USD value uses the exchange rate when the site verifies your transfer.',
   claimSaved: 'Transfer request saved.',
   premiumDescription:
     'Receive lifetime Premium after $10 in confirmed support. USDT counts at $1; BTC is valued when the site verifies the transfer.',
@@ -60,6 +62,8 @@ const vi: typeof en = {
     'BTC được ghi nhận sau 1 xác nhận. Giá trị USD được tính theo tỷ giá khi trang web xác minh giao dịch.',
   tokenConfirmation:
     'USDT được ghi nhận sau khi mạng xác nhận với giá $1 mỗi token. Dùng đúng token và mạng được hiển thị bên trên.',
+  xnoConfirmation:
+    'XNO được ghi nhận khi khối gửi đã được xác nhận. Nhập hash của khối gửi. Giá trị USD dùng tỷ giá tại thời điểm trang web kiểm tra giao dịch của bạn.',
   claimSaved: 'Đã lưu yêu cầu xác minh giao dịch.',
   premiumDescription:
     'Nhận Premium trọn đời sau khi có $10 ủng hộ đã xác nhận. USDT được tính $1 mỗi token; BTC được định giá khi trang web xác minh giao dịch.',
@@ -101,6 +105,8 @@ const ru: typeof en = {
     'Для BTC достаточно 1 подтверждения. Сумму в долларах рассчитаем по курсу при проверке перевода сайтом.',
   tokenConfirmation:
     'USDT начисляется после подтверждения сети по $1 за токен. Используйте именно указанные выше токен и сеть.',
+  xnoConfirmation:
+    'XNO начисляется после подтверждения блока отправки. Укажите hash блока отправки. Сумма в USD считается по курсу на момент проверки перевода сайтом.',
   claimSaved: 'Заявка на перевод сохранена.',
   premiumDescription:
     'Накопите $10 подтверждённой поддержки и получите Premium навсегда. USDT учитывается по $1, BTC — по курсу при проверке перевода сайтом.',
@@ -142,6 +148,8 @@ const es: typeof en = {
   btcConfirmation:
     'BTC se acredita tras 1 confirmación. El valor en USD usa la cotización cuando el sitio verifica la transferencia.',
   tokenConfirmation: 'USDT se acredita tras la confirmación de la red a $1 por token. Usa el token y la red indicados.',
+  xnoConfirmation:
+    'XNO se acredita cuando se confirma el bloque de envío. Introduce el hash del bloque de envío. El valor en USD usa el tipo de cambio del momento en que el sitio verifica tu transferencia.',
   claimSaved: 'Solicitud guardada.',
   premiumDescription:
     'Consigue Premium permanente con $10 de apoyo confirmado. USDT cuenta a $1; BTC se valora cuando el sitio verifica la transferencia.',
@@ -183,6 +191,8 @@ const pt: typeof en = {
   btcConfirmation:
     'BTC é creditado após 1 confirmação. O valor em USD usa a cotação no momento da verificação pelo site.',
   tokenConfirmation: 'USDT é creditado após a confirmação da rede a US$ 1 por token. Use o token e a rede indicados.',
+  xnoConfirmation:
+    'XNO é creditado quando o bloco de envio é confirmado. Informe o hash do bloco de envio. O valor em US$ usa a cotação do momento em que o site verifica sua transferência.',
   claimSaved: 'Solicitação salva.',
   premiumDescription:
     'Receba Premium vitalício ao acumular US$ 10 em apoio confirmado. USDT conta a US$ 1; BTC usa a cotação no momento da verificação pelo site.',
@@ -222,6 +232,7 @@ const zhCN: typeof en = {
   paymentHint: '使用所选网络向此地址转账任意金额，然后填写 txid。按实际到账金额计入，不含网络手续费。',
   btcConfirmation: 'BTC 获得 1 次确认后计入。美元金额按网站核验转账时的汇率计算。',
   tokenConfirmation: 'USDT 经网络确认后按每枚 1 美元计入。请使用上方指定的代币和网络。',
+  xnoConfirmation: 'XNO 在发送区块确认后计入。请填写发送区块的哈希。美元金额按网站核验转账时的汇率计算。',
   claimSaved: '转账申请已保存。',
   premiumDescription: '累计确认支持达到 10 美元即可获得永久 Premium。USDT 按 1 美元计入，BTC 按网站核验时的汇率计算。',
   anonymousHint: '列表显示“匿名”、计入金额和日期。区块链转账记录仍然公开。',
@@ -259,6 +270,7 @@ const zhTW: typeof en = {
   paymentHint: '使用所選網路向此地址轉帳任意金額，然後填寫 txid。依實際到帳金額計入，不含網路手續費。',
   btcConfirmation: 'BTC 獲得 1 次確認後計入。美元金額依網站核驗轉帳時的匯率計算。',
   tokenConfirmation: 'USDT 經網路確認後依每枚 1 美元計入。請使用上方指定的代幣和網路。',
+  xnoConfirmation: 'XNO 在發送區塊確認後計入。請填寫發送區塊的雜湊。美元金額依網站核驗轉帳時的匯率計算。',
   claimSaved: '轉帳申請已儲存。',
   premiumDescription: '累計確認支持達到 10 美元即可獲得永久 Premium。USDT 依 1 美元計入，BTC 依網站核驗時的匯率計算。',
   anonymousHint: '列表顯示「匿名」、計入金額和日期。區塊鏈轉帳紀錄仍然公開。',

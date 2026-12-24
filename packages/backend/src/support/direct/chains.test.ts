@@ -220,3 +220,96 @@ test('BTC never credits an unmined transfer and rejects wrong recipient', async 
   payment.vout[0].scriptpubkey_address = 'someone-else';
   expect((await readTransfer(c, tx)).status).toBe('rejected');
 });
+const xnoAddress = 'nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3';
+const xnoEnv = { SUPPORT_XNO_ADDRESS: xnoAddress, SUPPORT_XNO_RPC_URL: 'https://xno.example/proxy' };
+const xnoCfg = () => configuredNetworks(xnoEnv).find((n) => n.id === 'xno')!;
+function nanoNode(replies: Record<string, unknown>) {
+  global.fetch = jest.fn(async (url, init) => {
+    expect(String(url)).toBe('https://xno.example/proxy');
+    const body = JSON.parse(String(init?.body));
+    const key = `${body.action}:${body.hash ?? body.account}`;
+    seen.push(key);
+    if (!(key in replies)) throw new Error(`Unexpected request ${key}`);
+    const value = replies[key];
+    return value instanceof Response ? value : new Response(JSON.stringify(value));
+  });
+}
+function nanoSend(overrides: Record<string, unknown> = {}, link = xnoAddress) {
+  return {
+    block_account: 'nano_1ipx847tk8o46pwxt5qjdbncjqcbwcc1rrmqnkztrfjy5k7z4imsrata9est',
+    amount: '2500000000000000000000000000000',
+    height: '280',
+    confirmed: 'true',
+    subtype: 'send',
+    contents: { type: 'state', link_as_account: link },
+    ...overrides,
+  };
+}
+test('XNO stays off without an operator address and only accepts nano_ recipients over HTTPS', () => {
+  expect(configuredNetworks({}).map((n) => n.id)).not.toContain('xno');
+  expect(xnoCfg()).toMatchObject({ asset: 'XNO', decimals: 30, url: 'https://xno.example/proxy' });
+  expect(configuredNetworks({ SUPPORT_XNO_ADDRESS: xnoAddress })[4]?.url).toBe('https://node.somenano.com/proxy');
+  expect(configuredNetworks({ ...xnoEnv, SUPPORT_XNO_ADDRESS: xnoAddress.replace('nano_', 'xrb_') })).toHaveLength(4);
+  expect(configuredNetworks({ ...xnoEnv, SUPPORT_XNO_ADDRESS: xnoAddress.slice(0, -1) + 'l' })).toHaveLength(4);
+  expect(configuredNetworks({ ...xnoEnv, SUPPORT_XNO_RPC_URL: 'http://xno.example' })).toHaveLength(4);
+  expect(normalizeTxid('xno', ` ${tx.toUpperCase()} `)).toBe(tx);
+  expect(() => normalizeTxid('xno', `0x${tx}`)).toThrow('invalid_txid');
+  expect(formatAtomic('2500000000000000000000000000000', 30)).toBe('2.5');
+});
+test('XNO credits a confirmed state send block to the configured account', async () => {
+  const block = nanoSend();
+  nanoNode({ [`block_info:${tx}`]: block });
+  expect(await readTransfer(xnoCfg(), tx)).toEqual({
+    status: 'verified',
+    amountAtomic: '2500000000000000000000000000000',
+    blockHash: tx,
+    blockHeight: 280,
+  });
+  block.confirmed = 'false';
+  expect((await readTransfer(xnoCfg(), tx)).status).toBe('confirming');
+});
+test('XNO rejects other recipients, receive blocks and legacy blocks; unknown hash waits; node errors retry', async () => {
+  nanoNode({ [`block_info:${tx}`]: nanoSend({}, 'nano_1111111111111111111111111111111111111111111111111111hifc8npp') });
+  expect((await readTransfer(xnoCfg(), tx)).status).toBe('rejected');
+  nanoNode({ [`block_info:${tx}`]: nanoSend({ subtype: 'receive' }) });
+  expect((await readTransfer(xnoCfg(), tx)).status).toBe('rejected');
+  nanoNode({ [`block_info:${tx}`]: nanoSend({ contents: { type: 'send', destination: xnoAddress } }) });
+  expect((await readTransfer(xnoCfg(), tx)).status).toBe('rejected');
+  nanoNode({ [`block_info:${tx}`]: { error: 'Block not found' } });
+  expect((await readTransfer(xnoCfg(), tx)).status).toBe('waiting');
+  nanoNode({ [`block_info:${tx}`]: { error: 'Action not allowed' } });
+  await expect(readTransfer(xnoCfg(), tx)).rejects.toThrow('provider_unavailable');
+  nanoNode({ [`block_info:${tx}`]: new Response('unavailable', { status: 503 }) });
+  await expect(readTransfer(xnoCfg(), tx)).rejects.toThrow();
+  nanoNode({ [`block_info:${tx}`]: nanoSend({ amount: '1e30' }) });
+  await expect(readTransfer(xnoCfg(), tx)).rejects.toThrow('invalid_response');
+});
+test('XNO valuation uses a fresh KuCoin XNO-USDT quote and 30 decimals without floating point', async () => {
+  const url = 'https://api.kucoin.com/api/v1/market/orderbook/level1?symbol=XNO-USDT';
+  responses[url] = { code: '200000', data: { time: Date.now(), price: '0.8' } };
+  expect(await valueTransfer(xnoCfg(), '12500000000000000000000000000000')).toMatchObject({
+    amountCents: 1000,
+    usdRate: '0.8',
+    rateSource: 'kucoin:XNO-USDT',
+  });
+  expect(await valueTransfer(xnoCfg(), '12499999999999999999999999999999')).toMatchObject({ amountCents: 999 });
+  responses[url] = { code: '200000', data: { time: Date.now() - 600000, price: '0.8' } };
+  await expect(valueTransfer(xnoCfg(), '1')).rejects.toThrow('invalid_rate');
+  responses[url] = { code: '200000', data: { time: Date.now(), price: '-1' } };
+  await expect(valueTransfer(xnoCfg(), '1')).rejects.toThrow();
+});
+test('XNO readiness requires the mainnet genesis block and a recipient whose checksum the node accepts', async () => {
+  const genesis = '991cf190094c00f0b68e2e5f75f6bee95a2e0bd93ceaa4a6734db9f19b728948';
+  nanoNode({
+    [`block_info:${genesis}`]: { block_account: xnoAddress, height: '1' },
+    [`validate_account_number:${xnoAddress}`]: { valid: '1' },
+  });
+  expect(await networkReady(xnoCfg())).toBe(true);
+  nanoNode({
+    [`block_info:${genesis}`]: { block_account: xnoAddress, height: '1' },
+    [`validate_account_number:${xnoAddress}`]: { valid: '0' },
+  });
+  expect(await networkReady(xnoCfg())).toBe(false);
+  nanoNode({ [`block_info:${genesis}`]: { error: 'Block not found' } });
+  expect(await networkReady(xnoCfg())).toBe(false);
+});

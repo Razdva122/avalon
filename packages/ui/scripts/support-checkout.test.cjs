@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 require('ts-node').register({ transpileOnly: true, compilerOptions: { module: 'CommonJS' } });
 const { isSupportTxid, supportError } = require('../src/pages/support/checkout.ts');
 test('txid input validates the selected network without accepting wallet addresses or URLs', () => {
-  for (const network of ['btc', 'tron']) {
+  for (const network of ['btc', 'tron', 'xno']) {
     assert.equal(isSupportTxid(network, 'ab'.repeat(32)), true);
     assert.equal(isSupportTxid(network, '0x' + 'ab'.repeat(32)), false);
   }

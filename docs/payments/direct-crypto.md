@@ -24,6 +24,13 @@ SUPPORT_ETH_RPC_URL=https://ethereum-rpc.publicnode.com
 SUPPORT_BSC_RPC_URL=https://bsc-rpc.publicnode.com
 ```
 
+Nano (XNO) по умолчанию выключен: адреса в коде нет. Чтобы принимать XNO, задайте свой адрес `nano_…`; RPC можно переопределить любым узлом Nano с `block_info` и `validate_account_number`:
+
+```dotenv
+SUPPORT_XNO_ADDRESS=nano_...
+SUPPORT_XNO_RPC_URL=https://node.somenano.com/proxy
+```
+
 Это публичные провайдеры; их доступность и квоты зависят от провайдера. Можно переопределить URL своим HTTPS endpoint совместимого API. Отсутствующая переменная использует значение из кода; явно пустая строка отключает только соответствующую сеть. Для TronGrid при необходимости задайте `SUPPORT_TRON_API_KEY`. Приватные ключи кошельков сайту не передаются.
 
 Флаг `DIRECT_SUPPORT_ENABLED` удалён и больше не используется. Для стандартной настройки достаточно обновить образы backend и UI. Только при переопределении настроек через окружение передайте переменные контейнеру и пересоздайте его.
@@ -38,6 +45,7 @@ SUPPORT_BSC_RPC_URL=https://bsc-rpc.publicnode.com
 | Ethereum        | USDT `0xdac17f958d2ee523a2206206994597c13d831ec7`, 6 decimals              | Успешный receipt, канонический и finalized блок                 |
 | BNB Smart Chain | Binance-Peg USDT `0x55d398326f99059ff775485246999027b3197955`, 18 decimals | Успешный receipt, канонический и finalized блок                 |
 | TRON            | USDT `TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`, 6 decimals                      | Успешный receipt SolidityNode и наличие txid в solidified блоке |
+| Nano            | XNO, state-блок `send` на адрес `nano_…`, 30 decimals (raw)                | Блок отправки подтверждён (`confirmed: true` в `block_info`)    |
 
 BEP20 здесь означает указанный Binance-Peg токен. Другие контракты с названием USDT не учитываются. Для EVM RPC нужны `eth_chainId`, `eth_getTransactionReceipt`, `eth_getBlockByNumber` с тегом `finalized`, `eth_call` для проверки decimals. TRON использует `/walletsolidity/gettransactioninfobyid`, `/walletsolidity/getblockbynum` и `/walletsolidity/getnowblock`. Bitcoin API совместим с Esplora.
 
@@ -45,7 +53,7 @@ BEP20 здесь означает указанный Binance-Peg токен. Д�
 
 ## Суммы и заявки
 
-USDT учитывается по $1. Для BTC используется публичный Coinbase Exchange ticker BTC-USD: курс не старше пяти минут фиксируется **при успешной проверке сайтом**, а не по времени блока. Если пользователь ввёл старый txid, применяется курс обработки сейчас. Недоступный/устаревший курс не даёт начисления; сайт повторяет проверку. Суммы обрабатываются целыми минимальными единицами, долларовый результат округляется вниз до цента. Перевод меньше цента сохраняется с нулевым долларовым вкладом.
+USDT учитывается по $1. Для BTC используется публичный Coinbase Exchange ticker BTC-USD: курс не старше пяти минут фиксируется **при успешной проверке сайтом**, а не по времени блока. Для XNO используется публичный KuCoin ticker XNO-USDT (Coinbase не котирует XNO) с теми же правилами свежести; USDT считается по $1. Если пользователь ввёл старый txid, применяется курс обработки сейчас. Недоступный/устаревший курс не даёт начисления; сайт повторяет проверку. Суммы обрабатываются целыми минимальными единицами, долларовый результат округляется вниз до цента. Перевод меньше цента сохраняется с нулевым долларовым вкладом.
 
 Несколько выходов/событий одной транзакции на выбранный адрес суммируются. Первая успешно проверенная заявка получает начисление. Уникальный индекс MongoDB по paymentID запрещает повторное начисление той же сети, транзакции, актива и адреса. Txid публичный и не доказывает авторство — это сознательно принятая владельцем схема с ручным разрешением споров.
 
@@ -78,6 +86,7 @@ OxaPay полностью удалён по уточнению владельц�
 - [Ethereum JSON-RPC](https://ethereum.org/en/developers/docs/apis/json-rpc/)
 - [BNB Chain: finalized blocks](https://docs.bnbchain.org/bnb-smart-chain/developers/json_rpc/bsc-api-list/)
 - [TRON: confirmation semantics](https://developers.tron.network/docs/confirmation-semantics)
+- [Nano RPC protocol](https://docs.nano.org/commands/rpc-protocol/)
 - [TRON mainnet genesis identification](https://namespaces.chainagnostic.org/tron/caip2)
 - [Tether contracts](https://tether.to/en/supported-protocols/)
 - [Trust Wallet BEP20 USDT contract and decimals](https://github.com/trustwallet/assets/blob/master/blockchains/smartchain/assets/0x55d398326f99059fF775485246999027B3197955/info.json)

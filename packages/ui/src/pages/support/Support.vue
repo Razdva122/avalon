@@ -39,7 +39,7 @@
                 id="support-address"
                 :value="selectedNetwork.address"
                 readonly
-                :rows="selectedNetwork.id === 'btc' ? 3 : 2"
+                :rows="['btc', 'xno'].includes(selectedNetwork.id) ? 3 : 2"
               />
             </div>
             <div class="address-actions">
@@ -67,7 +67,17 @@
             <p v-if="selectedNetwork.contract" class="hint token-contract">
               {{ t('support.tokenContract') }}: {{ selectedNetwork.contract }}
             </p>
-            <p class="hint">{{ t(network === 'btc' ? 'support.btcConfirmation' : 'support.tokenConfirmation') }}</p>
+            <p class="hint">
+              {{
+                t(
+                  network === 'btc'
+                    ? 'support.btcConfirmation'
+                    : network === 'xno'
+                      ? 'support.xnoConfirmation'
+                      : 'support.tokenConfirmation',
+                )
+              }}
+            </p>
           </template>
           <label for="support-txid">{{ t('support.txid') }}</label>
           <input

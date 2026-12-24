@@ -2,7 +2,7 @@ import { DirectNetwork, validAddress } from './protocol';
 export interface NetworkConfig {
   id: DirectNetwork;
   label: string;
-  asset: 'BTC' | 'USDT';
+  asset: 'BTC' | 'USDT' | 'XNO';
   address: string;
   decimals: number;
   contract?: string;
@@ -49,12 +49,21 @@ const definitions: NetworkConfig[] = [
     contract: '0x55d398326f99059ff775485246999027b3197955',
     chainId: '0x38',
   },
+  {
+    // Off until the operator sets SUPPORT_XNO_ADDRESS: no recipient is built in.
+    id: 'xno',
+    url: 'https://node.somenano.com/proxy',
+    label: 'XNO · Nano',
+    asset: 'XNO',
+    decimals: 30,
+    address: '',
+  },
 ];
 export function configuredNetworks(env: NodeJS.ProcessEnv = process.env): NetworkConfig[] {
   return definitions.flatMap((def) => {
     const prefix = `SUPPORT_${def.id.toUpperCase()}`;
     const address = env[`${prefix}_ADDRESS`] ?? def.address;
-    const raw = env[`${prefix}_${def.chainId ? 'RPC' : 'API'}_URL`] ?? def.url;
+    const raw = env[`${prefix}_${def.chainId || def.id === 'xno' ? 'RPC' : 'API'}_URL`] ?? def.url;
     if (!raw || !validAddress(def.id, address)) return [];
     try {
       const url = new URL(raw);

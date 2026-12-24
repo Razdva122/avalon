@@ -1,6 +1,6 @@
 export function isSupportTxid(network: string, value: string): boolean {
   const txid = value.trim();
-  if (['btc', 'tron'].includes(network)) return /^[a-f0-9]{64}$/i.test(txid);
+  if (['btc', 'tron', 'xno'].includes(network)) return /^[a-f0-9]{64}$/i.test(txid);
   if (['eth', 'bsc'].includes(network)) return /^0x[a-f0-9]{64}$/i.test(txid);
   return false;
 }

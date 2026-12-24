@@ -3,7 +3,7 @@ import { DirectPayment, SupportOrder } from './service';
 
 const directSchema = new Schema<DirectPayment>(
   {
-    network: { type: String, required: true, enum: ['btc', 'tron', 'eth', 'bsc'] },
+    network: { type: String, required: true, enum: ['btc', 'tron', 'eth', 'bsc', 'xno'] },
     txid: { type: String, required: true },
     address: { type: String, required: true },
     contract: String,

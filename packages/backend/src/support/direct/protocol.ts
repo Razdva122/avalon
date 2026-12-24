@@ -1,8 +1,8 @@
 import { createHash } from 'crypto';
 
-export type DirectNetwork = 'btc' | 'tron' | 'eth' | 'bsc';
+export type DirectNetwork = 'btc' | 'tron' | 'eth' | 'bsc' | 'xno';
 export function normalizeTxid(network: string, value: unknown): string {
-  if (!['btc', 'tron', 'eth', 'bsc'].includes(network)) throw new Error('invalid_network');
+  if (!['btc', 'tron', 'eth', 'bsc', 'xno'].includes(network)) throw new Error('invalid_network');
   if (typeof value !== 'string') throw new Error('invalid_txid');
   const tx = value.trim().toLowerCase();
   if (network === 'eth' || network === 'bsc') {
@@ -25,6 +25,8 @@ export function tronHex(address: string): string {
 }
 export function validAddress(network: DirectNetwork, address: string): boolean {
   if (network === 'eth' || network === 'bsc') return /^0x[0-9a-fA-F]{40}$/.test(address) && !/^0x0{40}$/.test(address);
+  // Nano: the node confirms the address checksum (validate_account_number) before the network is offered.
+  if (network === 'xno') return /^nano_[13][13456789abcdefghijkmnopqrstuwxyz]{59}$/.test(address);
   if (network === 'tron') {
     try {
       tronHex(address);
@@ -58,7 +60,7 @@ export function validAddress(network: DirectNetwork, address: string): boolean {
   );
 }
 export function formatAtomic(value: string, decimals: number): string {
-  if (!/^\d+$/.test(value) || !Number.isInteger(decimals) || decimals < 0 || decimals > 18)
+  if (!/^\d+$/.test(value) || !Number.isInteger(decimals) || decimals < 0 || decimals > 30)
     throw new Error('invalid_amount');
   if (!decimals) return BigInt(value).toString();
   const s = BigInt(value)

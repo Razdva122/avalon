@@ -123,8 +123,30 @@ async function tron(c: NetworkConfig, txid: string): Promise<TransferResult> {
   if (!block.transactions.some((t) => record(t).txID === txid)) return { status: 'confirming' };
   return { status: 'verified', amountAtomic: amount.toString(), blockHash, blockHeight: height };
 }
+const nanoGenesisOpen = '991cf190094c00f0b68e2e5f75f6bee95a2e0bd93ceaa4a6734db9f19b728948';
+const nanoGenesisAccount = 'nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3';
+// Nano node RPC (docs.nano.org/commands/rpc-protocol): the txid is the hash of the sender's state send block.
+async function nanoRPC(c: NetworkConfig, body: Record<string, string>): Promise<Record<string, unknown> | null> {
+  const result = record(await readHTTP(c.url, body));
+  if (result.error === 'Block not found') return null;
+  if (result.error !== undefined) throw new Error('provider_unavailable');
+  return result;
+}
+async function nano(c: NetworkConfig, txid: string): Promise<TransferResult> {
+  const block = await nanoRPC(c, { action: 'block_info', json_block: 'true', hash: txid });
+  if (block === null) return { status: 'waiting' };
+  const contents = record(block.contents);
+  if (contents.type !== 'state' || block.subtype !== 'send' || contents.link_as_account !== c.address)
+    return { status: 'rejected' };
+  if (typeof block.amount !== 'string' || !/^\d{1,39}$/.test(block.amount)) throw new Error('invalid_response');
+  if (BigInt(block.amount) <= 0n) return { status: 'rejected' };
+  if (block.confirmed !== 'true') return { status: 'confirming' };
+  const height = integer(Number(block.height));
+  return { status: 'verified', amountAtomic: BigInt(block.amount).toString(), blockHash: txid, blockHeight: height };
+}
 export async function readTransfer(c: NetworkConfig, input: string): Promise<TransferResult> {
   const txid = normalizeTxid(c.id, input);
+  if (c.id === 'xno') return nano(c, txid);
   return c.id === 'btc' ? bitcoin(c, txid) : c.id === 'tron' ? tron(c, txid) : evm(c, txid);
 }
 export async function valueTransfer(c: NetworkConfig, atomic: string, now = new Date()): Promise<Valuation> {
@@ -144,6 +166,22 @@ export async function valueTransfer(c: NetworkConfig, atomic: string, now = new 
     price = ticker.price;
     rateSource = 'coinbase:BTC-USD';
   }
+  if (c.asset === 'XNO') {
+    // Coinbase lists no XNO pair; KuCoin XNO-USDT is quoted in USDT, which is counted at $1 like USDT transfers.
+    const quote = record(
+      record(await readHTTP('https://api.kucoin.com/api/v1/market/orderbook/level1?symbol=XNO-USDT')).data,
+    );
+    const time = typeof quote.time === 'number' ? quote.time : NaN;
+    if (
+      !Number.isFinite(time) ||
+      now.getTime() - time > 300000 ||
+      time > now.getTime() + 30000 ||
+      typeof quote.price !== 'string'
+    )
+      throw new Error('invalid_rate');
+    price = quote.price;
+    rateSource = 'kucoin:XNO-USDT';
+  }
   if (!/^\d{1,12}(\.\d{1,12})?$/.test(price)) throw new Error('invalid_rate');
   const [whole, fraction = ''] = price.split('.');
   const scaled = BigInt(whole + fraction);
@@ -160,6 +198,11 @@ export async function networkReady(c: NetworkConfig): Promise<boolean> {
       quantity(block.number);
       hex(block.hash, 32);
       return quantity(await rpc(c.url, 'eth_call', [{ to: c.contract, data: '0x313ce567' }, 'latest'])) === c.decimals;
+    }
+    if (c.id === 'xno') {
+      const genesis = await nanoRPC(c, { action: 'block_info', json_block: 'true', hash: nanoGenesisOpen });
+      if (genesis?.block_account !== nanoGenesisAccount) return false;
+      return (await nanoRPC(c, { action: 'validate_account_number', account: c.address }))?.valid === '1';
     }
     if (c.id === 'btc')
       return (
